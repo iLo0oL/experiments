@@ -1039,7 +1039,7 @@ async function renderWatch(id, start) {
   </div><div class="side"><div id="qpanel"></div><div id="rel">${spinner}</div></div></div></main>`;
   paintInfo();
   paintQueue();
-  if (prefs.noads && !route.yt) mountNative(id, my, start, origin);
+  if (prefs.noads && !route.yt && !vidBlocked()) mountNative(id, my, start, origin);
   else mountPlayer(id, my, start, origin);
   if (prefs.tv) setTimeout(() => {
     const pl = document.querySelector(".player");
@@ -1246,7 +1246,7 @@ async function mountNative(id, my, start, origin) {
     }
     if (!r) continue;
     LS.set("vsrc", sv.k);
-    LS.set("nafail", 0);
+    LS.set("nafail", { n: 0, t: 0 });
     box.innerHTML = "";
     box.appendChild(v);
     const hls = r.hls;
@@ -1297,14 +1297,8 @@ async function mountNative(id, my, start, origin) {
     return;
   }
   if (!alive()) return;
-  const nf_ = LS.get("nafail", 0) + 1;
-  LS.set("nafail", nf_);
-  if (nf_ >= 3) {
-    prefs.noads = false;
-    savePrefs();
-    LS.set("nafail", 0);
-    toast("المصادر المجانية محجوبة حاليًا، فرجّعت مشغّل يوتيوب. تقدر تفعّل «بدون إعلانات» من ⚙️ وتجرّب بعدين");
-  } else toast("ما لقيت نسخة بدون إعلانات لهذا المقطع، شغّلته بمشغّل يوتيوب");
+  vidFail();
+  toast(vidBlocked() ? "المصادر المجانية محجوبة حاليًا، شغّلته بمشغّل يوتيوب. بيرجع يجرّب تلقائي كل 3 ساعات" : "ما لقيت نسخة بدون إعلانات لهذا المقطع، شغّلته بمشغّل يوتيوب");
   box.innerHTML = "";
   mountPlayer(id, my, start, origin);
 }
@@ -1476,6 +1470,17 @@ const aud = $("aud");
 const A = { id: null, v: null, related: [] };
 let PRE = null, preBusy = null;
 const PIPED = ["https://pipedapi.kavin.rocks", "https://pipedapi.adminforge.de", "https://api.piped.private.coffee", "https://pipedapi.r4fo.com"];
+(async function refreshPiped() {
+  try {
+    const c = new AbortController();
+    setTimeout(() => c.abort(), 6e3);
+    const j = await (await fetch("https://piped-instances.kavin.rocks/", { signal: c.signal })).json();
+    const l = (Array.isArray(j) ? j : []).filter((x) => x && x.api_url && x.up_to_date !== false).sort((a, b) => (b.uptime_24h || 0) - (a.uptime_24h || 0)).slice(0, 8).map((x) => x.api_url.replace(/\/$/, ""));
+    const all = [...new Set([...l, ...PIPED])];
+    PIPED.splice(0, PIPED.length, ...all);
+  } catch (e) {
+  }
+})();
 function probe(el, url, ms) {
   return new Promise((res) => {
     let ok = false;
@@ -1532,9 +1537,22 @@ async function findAudio(id, el, alive) {
   }
   return null;
 }
+const BACKOFF = 3 * 3600e3;
+function failGet(k) {
+  const f = LS.get(k, { n: 0, t: 0 });
+  return typeof f === "number" ? { n: f, t: 0 } : f;
+}
+function vidBlocked() {
+  const f = failGet("nafail");
+  return f.n >= 3 && Date.now() - f.t < BACKOFF;
+}
+function vidFail() {
+  const f = failGet("nafail");
+  LS.set("nafail", { n: f.n + 1, t: Date.now() });
+}
 function audBlocked() {
   const f = LS.get("aufail", { n: 0, t: 0 });
-  return f.n >= 2 && Date.now() - f.t < 6 * 3600e3;
+  return f.n >= 2 && Date.now() - f.t < BACKOFF;
 }
 function audFail() {
   const f = LS.get("aufail", { n: 0, t: 0 });
@@ -2230,6 +2248,57 @@ document.addEventListener("keydown", (e) => {
     t.click();
   }
 }, true);
+/* ---------- Every so often, check whether the free sources are working again ---------- */
+let healthBusy = false;
+async function healthCheck() {
+  if (healthBusy || document.hidden || A.id) return;
+  const cn = navigator.connection;
+  if (cn && (cn.saveData || cn.type === "cellular")) return;
+  const vf = failGet("nafail"), af = failGet("aufail");
+  const wasBlocked = vf.n >= 3 || af.n >= 2;
+  if (!wasBlocked || vidBlocked() || audBlocked()) return;
+  healthBusy = true;
+  const id = st.hist[0] || Object.keys(st.cache)[0];
+  if (!id) {
+    healthBusy = false;
+    return;
+  }
+  const el = new Audio();
+  el.preload = "metadata";
+  el.muted = true;
+  let url = null;
+  try {
+    url = await findAudio(id, el);
+  } catch (e) {
+  }
+  el.removeAttribute("src");
+  try {
+    el.load();
+  } catch (e) {
+  }
+  healthBusy = false;
+  if (url) {
+    audOk();
+    LS.set("nafail", { n: 0, t: 0 });
+    toast("✅ رجعت المصادر تشتغل: التشغيل بالخلفية وبدون إعلانات");
+  } else {
+    LS.set("aufail", { n: Math.max(2, af.n), t: Date.now() });
+    LS.set("nafail", { n: Math.max(3, vf.n), t: Date.now() });
+  }
+}
+setTimeout(healthCheck, 2e4);
+setInterval(healthCheck, 30 * 6e4);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) setTimeout(healthCheck, 5e3);
+});
+/* one-time: turn ad-free back on if an earlier version switched it off automatically */
+if (!LS.get("noadsMig", false)) {
+  LS.set("noadsMig", true);
+  if (!prefs.noads) {
+    prefs.noads = true;
+    savePrefs();
+  }
+}
 applyTheme();
 applyTv();
 (function boot() {
