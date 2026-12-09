@@ -1030,7 +1030,7 @@ async function renderWatch(id, start) {
   if (start == null) start = resumeAt(id);
   st.hist = [id, ...st.hist.filter((x) => x !== id)].slice(0, 80);
   save();
-  W = { id, v: st.cache[id] || { id, title: "", channel: "" }, related: [] };
+  W = { id, v: st.cache[id] || { id, title: "", channel: "" }, related: route.id === id && route.carry ? route.carry : [] };
   const origin = location.protocol.startsWith("http") ? "&origin=" + encodeURIComponent(location.origin) : "";
   app.innerHTML = `<main><div class="watch"><div>
     <div class="player${prefs.tv && route.full !== false ? " full" : ""}" tabindex="0" onclick="if(prefs.tv)playerOk()"><div id="ytp"></div><div class="osd" id="osd"></div></div>
@@ -1066,10 +1066,10 @@ async function renderWatch(id, start) {
     return;
   }
   W.v = { ...W.v, ...r.v };
-  W.related = r.related;
+  if (r.related.length) W.related = r.related;
   save();
   paintInfo();
-  $("rel").innerHTML = r.related.length ? r.related.map((x) => card(x, true)).join("") : "";
+  $("rel").innerHTML = W.related.length ? W.related.map((x) => card(x, true)).join("") : "";
   paintQueue();
   loadComments(id, my);
 }
@@ -1249,9 +1249,10 @@ async function mountNative(id, my, start, origin) {
     LS.set("nafail", { n: 0, t: 0 });
     box.innerHTML = "";
     box.appendChild(v);
-    const hls = r.hls;
+    const hold = { hls: r.hls };
     PL = {
       kind: "native",
+      hold,
       q: sv.q,
       state: () => v.ended ? 0 : v.paused ? 2 : 1,
       time: () => v.currentTime,
@@ -1266,9 +1267,9 @@ async function mountNative(id, my, start, origin) {
       },
       destroy: () => {
         v.pause();
-        if (hls) {
+        if (hold.hls) {
           try {
-            hls.destroy();
+            hold.hls.destroy();
           } catch (e) {
           }
         }
@@ -1279,7 +1280,10 @@ async function mountNative(id, my, start, origin) {
         }
       }
     };
-    v.addEventListener("playing", onPlaying);
+    v.addEventListener("playing", () => {
+      onPlaying();
+      setMediaV(W && W.v);
+    });
     v.addEventListener("ended", onEnded);
     if (start > 1) {
       try {
@@ -1436,8 +1440,11 @@ function playNext(manual) {
   const adv = (n2) => {
     st.queue = st.queue.filter((x) => x !== cur && x !== n2.id);
     save();
-    if (audioMode) playAudioFor(n2, 0);
-    else go("watch", n2.id, { full: !!document.querySelector(".player.full") });
+    const holder2 = audioMode ? A : W;
+    const rest = (holder2 && holder2.related || []).filter((x) => x.id !== n2.id && x.id !== cur).slice(0, 25);
+    if (audioMode) playAudioFor(n2, 0, rest, true);
+    else if (document.hidden && PL && PL.kind === "native") nativeSwap(n2, rest);
+    else go("watch", n2.id, { full: !!document.querySelector(".player.full"), carry: rest });
   };
   const n = nextVideo(manual, cur);
   if (n) {
@@ -1608,7 +1615,7 @@ function startAud(url, t) {
   }, { once: true });
   return aud.play();
 }
-async function playAudioFor(v, t, related) {
+async function playAudioFor(v, t, related, keep) {
   const ready = NEXT && NEXT.id === v.id && Date.now() - NEXT.at < 3 * 36e5 ? NEXT.url : PRE && PRE.id === v.id ? PRE.url : null;
   if (ready) startAud(ready, t).catch(() => {
   });
@@ -1621,10 +1628,10 @@ async function playAudioFor(v, t, related) {
   setMedia(v);
   st.hist = [v.id].concat(st.hist.filter((x) => x !== v.id)).slice(0, 80);
   save();
-  if (!A.related.length) src.video(v.id).then((r) => {
+  src.video(v.id).then((r) => {
     if (A.id === v.id) {
       A.v = Object.assign({}, A.v, r.v);
-      A.related = r.related;
+      if (r.related.length) A.related = r.related;
       showMini(A.v);
       setMedia(A.v);
       prepNext();
@@ -1633,20 +1640,137 @@ async function playAudioFor(v, t, related) {
   }).catch(() => {
   });
   if (ready) return true;
-  const url = await findAudio(v.id, aud, () => A.id === v.id);
+  /* look for a working source on a separate element, so whatever is playing now keeps playing
+     (and the lock-screen controls stay) until the next track is ready */
+  const el = new Audio();
+  el.preload = "metadata";
+  el.muted = true;
+  const url = await findAudio(v.id, el, () => A.id === v.id);
+  el.removeAttribute("src");
+  try {
+    el.load();
+  } catch (e) {
+  }
   if (A.id !== v.id) return false;
   if (url) {
+    A.skipFails = 0;
+    showMini(A.v);
     try {
-      if (t > 1) aud.currentTime = t;
-    } catch (e) {
-    }
-    try {
-      await aud.play();
+      await startAud(url, t);
     } catch (e) {
     }
     return true;
   }
+  if (keep && (A.skipFails || 0) < 2) {
+    A.skipFails = (A.skipFails || 0) + 1;
+    toast("ما قدرت أجيب صوت هذا المقطع، بجرّب اللي بعده");
+    setTimeout(() => {
+      if (A.id === v.id) playNext(true);
+    }, 500);
+    return false;
+  }
+  A.skipFails = 0;
+  toast("ما قدرت أجيب الصوت الحين، المصادر غالبًا محجوبة");
   return false;
+}
+/* ---------- ad-free video in the background: switch to the next video on the same <video> element ---------- */
+let pendingRepaint = false;
+async function nativeSwap(n, rest) {
+  const live = document.querySelector("video.nvid");
+  if (!live || !W || !PL || PL.kind !== "native") {
+    go("watch", n.id, { carry: rest });
+    return;
+  }
+  W.id = n.id;
+  W.v = st.cache[n.id] || n;
+  W.related = rest || [];
+  route = Object.assign({}, route, { id: n.id, start: 0, carry: rest });
+  try {
+    history.replaceState({ r: route }, "");
+  } catch (e) {
+  }
+  st.hist = [n.id].concat(st.hist.filter((x) => x !== n.id)).slice(0, 80);
+  save();
+  setMediaV(W.v);
+  pendingRepaint = true;
+  src.video(n.id).then((r) => {
+    if (W && W.id === n.id) {
+      W.v = Object.assign({}, W.v, r.v);
+      if (r.related.length) W.related = r.related;
+      setMediaV(W.v);
+      if (!document.hidden) repaintWatch();
+    }
+  }).catch(() => {
+  });
+  const tmp = document.createElement("video");
+  tmp.muted = true;
+  tmp.preload = "auto";
+  for (const f of await videoSources(n.id)) {
+    if (!W || W.id !== n.id) return;
+    let sv = null;
+    try {
+      sv = await f();
+    } catch (e) {
+    }
+    if (!sv) continue;
+    const r = await tryVideo(tmp, sv);
+    if (!W || W.id !== n.id) {
+      if (r && r.hls) r.hls.destroy();
+      return;
+    }
+    if (!r) continue;
+    if (PL.hold && PL.hold.hls) {
+      try {
+        PL.hold.hls.destroy();
+      } catch (e) {
+      }
+    }
+    if (r.hls) {
+      r.hls.detachMedia();
+      r.hls.attachMedia(live);
+    } else {
+      live.src = tmp.currentSrc || sv.url;
+    }
+    tmp.removeAttribute("src");
+    if (PL.hold) PL.hold.hls = r.hls;
+    PL.q = sv.q;
+    live.play().catch(() => {
+    });
+    return;
+  }
+  if (W && W.id === n.id) go("watch", n.id, { carry: rest });
+}
+function repaintWatch() {
+  if (!W || route.name !== "watch") return;
+  pendingRepaint = false;
+  paintInfo();
+  paintQueue();
+  const rel = $("rel");
+  if (rel) rel.innerHTML = W.related.length ? W.related.map((x) => card(x, true)).join("") : "";
+  loadComments(W.id, token);
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && pendingRepaint) repaintWatch();
+});
+function setMediaV(v) {
+  if (!v || !("mediaSession" in navigator) || !PL || PL.kind !== "native") return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: v.title || "", artist: v.channel || "", album: "تيوبي", artwork: [{ src: thumb(v.id), sizes: "480x360", type: "image/jpeg" }] });
+    const ms = navigator.mediaSession, h = (a, f) => {
+      try {
+        ms.setActionHandler(a, f);
+      } catch (e) {
+      }
+    };
+    h("play", () => PL && PL.play());
+    h("pause", () => PL && PL.pause());
+    h("seekbackward", () => seekV(-10));
+    h("seekforward", () => seekV(10));
+    h("nexttrack", () => playNext(true));
+    h("previoustrack", () => PL && PL.seek(0));
+    h("seekto", (e) => PL && PL.seek(e.seekTime));
+  } catch (e) {
+  }
 }
 let NEXT = null, nextBusy = null;
 async function prepNext() {
@@ -1778,9 +1902,17 @@ function backToVideo() {
   go("watch", id, { start: t });
 }
 aud.addEventListener("play", () => {
+  try {
+    navigator.mediaSession.playbackState = "playing";
+  } catch (e) {
+  }
   $("miniPP").textContent = "⏸";
 });
 aud.addEventListener("pause", () => {
+  try {
+    navigator.mediaSession.playbackState = "paused";
+  } catch (e) {
+  }
   $("miniPP").textContent = "▶";
 });
 let lastPosSave = 0;
