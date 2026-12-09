@@ -1532,13 +1532,46 @@ async function findAudio(id, el, alive) {
   }
   return null;
 }
+function audBlocked() {
+  const f = LS.get("aufail", { n: 0, t: 0 });
+  return f.n >= 2 && Date.now() - f.t < 6 * 3600e3;
+}
+function audFail() {
+  const f = LS.get("aufail", { n: 0, t: 0 });
+  LS.set("aufail", { n: f.n + 1, t: Date.now() });
+}
+function audOk() {
+  LS.set("aufail", { n: 0, t: 0 });
+}
+function showBgHelp() {
+  let m = $("bgHelp");
+  if (!m) {
+    m = document.createElement("div");
+    m.className = "modal";
+    m.id = "bgHelp";
+    m.onclick = (e) => {
+      if (e.target === m) closeM("bgHelp");
+    };
+    m.innerHTML = `<div class="box"><h2>🎧 التشغيل بالخلفية متوقف حاليًا</h2>
+    <p style="font-size:14px;color:var(--muted);margin-bottom:8px">يوتيوب حاجب المصادر المجانية اللي يجيب منها تيوبي الصوت، فالفيديو بيكمّل عادي وأنت داخل التطبيق. عشان يكمّل لما تطلع أو تقفل الشاشة:</p>
+    <h3>1) متصفح Firefox (الأضمن)</h3>
+    <ol><li>نزّل Firefox، ومن الإضافات (Add-ons) ركّب <b>Video Background Play Fix</b>، وإذا تبي بدون إعلانات ركّب <b>uBlock Origin</b>.</li><li>افتح تيوبي في Firefox وأضفه للشاشة الرئيسية.</li></ol>
+    <h3>2) صورة داخل صورة</h3>
+    <ol><li>شغّل المقطع بملء الشاشة من زر ⛶ في المشغّل.</li><li>اضغط زر الهوم، فيصغر المقطع في نافذة صغيرة ويكمّل وأنت في تطبيقات ثانية. (ما يشتغل إذا قفلت الشاشة)</li></ol>
+    <div class="acts"><button class="btn red" onclick="closeM('bgHelp')">تمام</button></div></div>`;
+    document.body.appendChild(m);
+  }
+  m.classList.add("open");
+}
 async function prepAudio(id) {
-  if (preBusy === id || PRE && PRE.id === id) return;
+  if (preBusy === id || PRE && PRE.id === id || audBlocked()) return;
   preBusy = id;
   const el = new Audio();
   el.preload = "metadata";
   el.muted = true;
   const url = await findAudio(id, el);
+  if (url) audOk();
+  else audFail();
   el.removeAttribute("src");
   try {
     el.load();
@@ -1618,6 +1651,28 @@ async function prepNext() {
 }
 async function bgMode(auto) {
   if (!W) return;
+  const id = W.id;
+  if (!(PRE && PRE.id === id)) {
+    if (auto) return;
+    toast("جاري تجهيز الصوت...");
+    const el = new Audio();
+    el.preload = "metadata";
+    el.muted = true;
+    const url = await findAudio(id, el, () => W && W.id === id);
+    el.removeAttribute("src");
+    try {
+      el.load();
+    } catch (e) {
+    }
+    if (!W || W.id !== id) return;
+    if (!url) {
+      audFail();
+      showBgHelp();
+      return;
+    }
+    audOk();
+    PRE = { id, url };
+  }
   const v = W.v, t = ytTime(), rel = W.related;
   try {
     PL && PL.pause();
