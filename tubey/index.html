@@ -2253,7 +2253,7 @@ let healthBusy = false;
 async function healthCheck() {
   if (healthBusy || document.hidden || A.id) return;
   const cn = navigator.connection;
-  if (cn && (cn.saveData || cn.type === "cellular")) return;
+  if (cn && cn.saveData) return;
   const vf = failGet("nafail"), af = failGet("aufail");
   const wasBlocked = vf.n >= 3 || af.n >= 2;
   if (!wasBlocked || vidBlocked() || audBlocked()) return;
