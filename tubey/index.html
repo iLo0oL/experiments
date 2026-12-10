@@ -445,18 +445,80 @@ async function ytDetails(ids) {
 let INV = null;
 /* public list from docs.invidious.io (Dec 2026), most likely to answer apps first */
 const INV_FALLBACK = ["https://invidious.nerdvpn.de", "https://invidious.tiekoetter.com", "https://yt.chocolatemoo53.com", "https://inv.nadeko.net", "https://yewtu.be", "https://invidious.f5.si"];
-async function invList() {
-  if (INV) return INV;
+/* ---------- Server discovery: Tubey finds public servers by itself ----------
+   Reads the official lists that the Invidious and Piped projects keep up to date,
+   keeps a copy for a day, and remembers which servers failed so working ones are tried first. */
+const DISC_TTL = 24 * 3600e3, BAD_TTL = 6 * 3600e3;
+async function fetchText(url, ms) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms || 6e3);
+  try {
+    const r = await fetch(url, { signal: c.signal });
+    return r.ok ? await r.text() : "";
+  } catch (e) {
+    return "";
+  } finally {
+    clearTimeout(t);
+  }
+}
+function rankSrv(list) {
+  const bad = LS.get("srvBad", {}), now = Date.now();
+  const good = [LS.get("inv", ""), String(LS.get("aud", "")).slice(4)];
+  const isBad = (u) => bad[u] && now - bad[u] < BAD_TTL;
+  const a = list.filter((u) => good.indexOf(u) >= 0 && !isBad(u));
+  const b = list.filter((u) => good.indexOf(u) < 0 && !isBad(u));
+  const c = list.filter((u) => isBad(u)).sort((x, y) => bad[x] - bad[y]);
+  return a.concat(b, c);
+}
+function markBad(u) {
+  if (!u) return;
+  const bad = LS.get("srvBad", {}), now = Date.now();
+  bad[u] = now;
+  for (const k in bad) if (now - bad[k] > BAD_TTL) delete bad[k];
+  LS.set("srvBad", bad);
+}
+function markOk(u) {
+  const bad = LS.get("srvBad", {});
+  if (bad[u]) {
+    delete bad[u];
+    LS.set("srvBad", bad);
+  }
+}
+async function discoverInv() {
+  const cached = LS.get("discInv", null);
+  if (cached && Date.now() - cached.t < DISC_TTL && cached.l.length) return cached.l;
   let l = [];
   try {
-    const c = new AbortController();
-    setTimeout(() => c.abort(), 5e3);
-    const j = await (await fetch("https://api.invidious.io/instances.json?sort_by=health", { signal: c.signal })).json();
-    l = j.filter((x) => x[1].type === "https" && x[1].api !== false && x[1].cors !== false).map((x) => x[1].uri);
+    const j = JSON.parse(await fetchText("https://api.invidious.io/instances.json?sort_by=health", 5e3) || "[]");
+    l = j.filter((x) => x[1].type === "https" && x[1].api !== false && x[1].cors !== false).map((x) => x[1].uri.replace(/\/$/, "")).slice(0, 10);
   } catch (e) {
   }
-  INV = [.../* @__PURE__ */ new Set([...l.slice(0, 10), ...INV_FALLBACK])];
-  return INV;
+  const md = await fetchText("https://raw.githubusercontent.com/iv-org/documentation/master/docs/instances.md");
+  const fromDoc = (md.match(/\]\((https:\/\/[a-z0-9.-]+\.[a-z]{2,})\/?\)/gi) || []).map((x) => x.replace(/^\]\(/, "").replace(/\/?\)$/, "")).filter((u) => !/invidious\.io|github\.com|gitlab|\.onion|\.i2p|ygg/i.test(u));
+  l = [...new Set([...fromDoc, ...l])];
+  if (l.length) LS.set("discInv", { t: Date.now(), l });
+  else if (cached) l = cached.l;
+  return l;
+}
+async function discoverPiped() {
+  const cached = LS.get("discPip", null);
+  if (cached && Date.now() - cached.t < DISC_TTL && cached.l.length) return cached.l;
+  let l = [];
+  try {
+    const j = JSON.parse(await fetchText("https://piped-instances.kavin.rocks/", 6e3) || "[]");
+    l = (Array.isArray(j) ? j : []).filter((x) => x && x.api_url && x.up_to_date !== false).sort((a, b) => (b.uptime_24h || 0) - (a.uptime_24h || 0)).slice(0, 10).map((x) => x.api_url.replace(/\/$/, ""));
+  } catch (e) {
+  }
+  const md = await fetchText("https://raw.githubusercontent.com/TeamPiped/documentation/main/content/docs/public-instances/index.md");
+  const fromDoc = md.split("\n").filter((r) => /^[^|]+\|\s*https:\/\//.test(r)).map((r) => r.split("|")[1].trim().replace(/\/$/, "")).filter((u) => /^https:\/\/[a-z0-9.-]+$/i.test(u));
+  l = [...new Set([...l, ...fromDoc])];
+  if (l.length) LS.set("discPip", { t: Date.now(), l });
+  else if (cached) l = cached.l;
+  return l;
+}
+async function invList() {
+  if (!INV) INV = [...new Set([...await discoverInv(), ...INV_FALLBACK])];
+  return rankSrv(INV);
 }
 async function inv(path, ok = (j) => Array.isArray(j) ? j.length > 0 : !!j && !j.error) {
   const list = await invList();
@@ -468,13 +530,18 @@ async function inv(path, ok = (j) => Array.isArray(j) ? j.length > 0 : !!j && !j
       const t = setTimeout(() => c.abort(), 7e3);
       const r = await fetch(base + "/api/v1/" + path, { signal: c.signal });
       clearTimeout(t);
-      if (!r.ok) continue;
+      if (!r.ok) {
+        markBad(base);
+        continue;
+      }
       const j = await r.json();
       if (ok(j)) {
         LS.set("inv", base);
+        markOk(base);
         return j;
       }
     } catch (e) {
+      markBad(base);
     }
   }
   throw new Error("net");
@@ -1479,17 +1546,15 @@ const aud = $("aud");
 const A = { id: null, v: null, related: [] };
 let PRE = null, preBusy = null;
 const PIPED = ["https://pipedapi.kavin.rocks", "https://pipedapi.adminforge.de", "https://api.piped.private.coffee", "https://pipedapi.r4fo.com"];
-(async function refreshPiped() {
+const PIPED_BASE = PIPED.slice();
+async function refreshPiped() {
   try {
-    const c = new AbortController();
-    setTimeout(() => c.abort(), 6e3);
-    const j = await (await fetch("https://piped-instances.kavin.rocks/", { signal: c.signal })).json();
-    const l = (Array.isArray(j) ? j : []).filter((x) => x && x.api_url && x.up_to_date !== false).sort((a, b) => (b.uptime_24h || 0) - (a.uptime_24h || 0)).slice(0, 8).map((x) => x.api_url.replace(/\/$/, ""));
-    const all = [...new Set([...l, ...PIPED])];
-    PIPED.splice(0, PIPED.length, ...all);
+    const l = await discoverPiped();
+    PIPED.splice(0, PIPED.length, ...rankSrv([...new Set([...l, ...PIPED_BASE])]));
   } catch (e) {
   }
-})();
+}
+refreshPiped();
 function probe(el, url, ms) {
   return new Promise((res) => {
     let ok = false;
@@ -1518,7 +1583,7 @@ async function audioSources(id) {
   const ga = LS.get("aud", "");
   if (ga.indexOf("pip:") === 0) pip_(ga.slice(4));
   order.slice(0, 3).forEach(inv_);
-  PIPED.forEach(pip_);
+  rankSrv(PIPED).slice(0, 6).forEach(pip_);
   order.slice(3, 7).forEach(inv_);
   return out;
 }
@@ -1528,8 +1593,10 @@ async function pipedUrl(p, id) {
     setTimeout(() => c.abort(), 7e3);
     const j = await (await fetch(p + "/streams/" + id, { signal: c.signal })).json();
     const a = (j.audioStreams || []).filter((x) => x.url).sort((x, y) => /mp4|m4a/.test(y.mimeType) - /mp4|m4a/.test(x.mimeType) || y.bitrate - x.bitrate)[0];
+    if (!a) markBad(p);
     return a ? a.url : null;
   } catch (e) {
+    markBad(p);
     return null;
   }
 }
@@ -1539,10 +1606,13 @@ async function findAudio(id, el, alive) {
     if (alive && !alive()) return null;
     const r = await f();
     if (!r) continue;
+    const base = r[0].slice(4);
     if (await probe(el, r[1])) {
       LS.set("aud", r[0]);
+      markOk(base);
       return r[1];
     }
+    markBad(base);
   }
   return null;
 }
@@ -2430,6 +2500,11 @@ async function healthCheck(force) {
   }
   healthBusy = true;
   INV = null;
+  if (force) {
+    LS.set("discInv", null);
+    LS.set("discPip", null);
+    await refreshPiped();
+  }
   const id = st.hist[0] || Object.keys(st.cache)[0] || "jNQXAC9IVRw";
   const el = new Audio();
   el.preload = "metadata";
