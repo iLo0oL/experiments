@@ -279,6 +279,7 @@ body.tv .tvonly{display:inline-flex}
     <div class="setrow"><span>بدون إعلانات<small>يشغّل الفيديو بمشغّل تيوبي. لو ما زبط مقطع، يرجع لمشغّل يوتيوب تلقائي</small></span><div class="switch" id="swNoads" onclick="toggleNoads()"></div></div>
     <div class="setrow"><span>التشغيل التلقائي<small>يشغّل المقطع التالي إذا خلص الحالي</small></span><div class="switch" id="swAuto" onclick="toggleAuto()"></div></div>
     <div class="setrow"><span>تجهيز الصوت مسبقًا<small>يخلي التحويل للخلفية فوري (يستهلك بيانات أكثر بشوي)</small></span><div class="switch" id="swPre" onclick="togglePre()"></div></div>
+    <div class="setrow"><span>التشغيل بالخلفية وبدون إعلانات<small id="srcStat"></small></span><button class="btn sm" onclick="checkNow(this)">🔄 افحص الحين</button></div>
     <div class="setrow" id="installRow"><span>تثبيت التطبيق<small id="installHint">أضف تيوبي للشاشة الرئيسية</small></span><button class="btn sm red" onclick="installApp()">📲 تثبيت</button></div>
     <h3>🔑 مفتاح YouTube API (اختياري)</h3>
     <p style="font-size:13px;color:var(--muted)">التطبيق يشتغل بدونه، بس المفتاح يخلي البحث والرئيسية أسرع وأثبت.</p>
@@ -442,7 +443,8 @@ async function ytDetails(ids) {
   return ids.map((i) => out.find((o) => o.id === i)).filter(Boolean);
 }
 let INV = null;
-const INV_FALLBACK = ["https://inv.nadeko.net", "https://yewtu.be", "https://invidious.nerdvpn.de", "https://id.420129.xyz", "https://invidious.f5.si", "https://iv.melmac.space", "https://invidious.privacyredirect.com"];
+/* public list from docs.invidious.io (Dec 2026), most likely to answer apps first */
+const INV_FALLBACK = ["https://invidious.nerdvpn.de", "https://invidious.tiekoetter.com", "https://yt.chocolatemoo53.com", "https://inv.nadeko.net", "https://yewtu.be", "https://invidious.f5.si"];
 async function invList() {
   if (INV) return INV;
   let l = [];
@@ -1567,6 +1569,39 @@ function audFail() {
 }
 function audOk() {
   LS.set("aufail", { n: 0, t: 0 });
+  LS.set("lastOk", Date.now());
+}
+function srcStatus() {
+  const af = failGet("aufail");
+  if (audBlocked()) {
+    const m = Math.max(1, Math.ceil((af.t + BACKOFF - Date.now()) / 6e4));
+    const h = Math.floor(m / 60), mm = m % 60;
+    const hs = h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h + " ساعات";
+    const ms = mm === 1 ? "دقيقة" : mm === 2 ? "دقيقتين" : mm <= 10 ? mm + " دقائق" : mm + " دقيقة";
+    return "⛔ المصادر محجوبة الحين. يجرّب تلقائي بعد " + (h ? hs + (mm ? " و" + ms : "") : ms);
+  }
+  const ok = LS.get("lastOk", 0);
+  if (ok && af.n === 0) return "✅ شغّالة. آخر نجاح " + ago(new Date(ok));
+  return "❔ ما تجرّبت بعد. اضغط «افحص الحين»";
+}
+function paintSrcStatus() {
+  const e = $("srcStat");
+  if (e) e.textContent = srcStatus();
+}
+async function checkNow(btn) {
+  if (healthBusy) return;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ جاري الفحص...";
+  }
+  const e = $("srcStat");
+  if (e) e.textContent = "⏳ يجرّب المصادر، ممكن ياخذ دقيقة...";
+  await healthCheck(true);
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = "🔄 افحص الحين";
+  }
+  paintSrcStatus();
 }
 function showBgHelp() {
   let m = $("bgHelp");
@@ -2102,6 +2137,7 @@ function openSettings() {
   $("swPre").classList.toggle("on", prefs.pre);
   $("swTv").classList.toggle("on", !!prefs.tv);
   $("swNoads").classList.toggle("on", !!prefs.noads);
+  paintSrcStatus();
   $("setModal").classList.add("open");
 }
 function applyTheme() {
@@ -2382,19 +2418,19 @@ document.addEventListener("keydown", (e) => {
 }, true);
 /* ---------- Every so often, check whether the free sources are working again ---------- */
 let healthBusy = false;
-async function healthCheck() {
-  if (healthBusy || document.hidden || A.id) return;
-  const cn = navigator.connection;
-  if (cn && cn.saveData) return;
+async function healthCheck(force) {
+  if (healthBusy || A.id) return;
   const vf = failGet("nafail"), af = failGet("aufail");
-  const wasBlocked = vf.n >= 3 || af.n >= 2;
-  if (!wasBlocked || vidBlocked() || audBlocked()) return;
-  healthBusy = true;
-  const id = st.hist[0] || Object.keys(st.cache)[0];
-  if (!id) {
-    healthBusy = false;
-    return;
+  if (!force) {
+    if (document.hidden) return;
+    const cn = navigator.connection;
+    if (cn && cn.saveData) return;
+    const wasBlocked = vf.n >= 3 || af.n >= 2;
+    if (!wasBlocked || vidBlocked() || audBlocked()) return;
   }
+  healthBusy = true;
+  INV = null;
+  const id = st.hist[0] || Object.keys(st.cache)[0] || "jNQXAC9IVRw";
   const el = new Audio();
   el.preload = "metadata";
   el.muted = true;
@@ -2412,16 +2448,17 @@ async function healthCheck() {
   if (url) {
     audOk();
     LS.set("nafail", { n: 0, t: 0 });
-    toast("✅ رجعت المصادر تشتغل: التشغيل بالخلفية وبدون إعلانات");
+    toast(force ? "✅ المصادر شغّالة: التشغيل بالخلفية وبدون إعلانات" : "✅ رجعت المصادر تشتغل: التشغيل بالخلفية وبدون إعلانات");
   } else {
+    if (force) toast("⛔ المصادر محجوبة الحين. بيرجع يجرّب تلقائي");
     LS.set("aufail", { n: Math.max(2, af.n), t: Date.now() });
     LS.set("nafail", { n: Math.max(3, vf.n), t: Date.now() });
   }
 }
-setTimeout(healthCheck, 2e4);
-setInterval(healthCheck, 30 * 6e4);
+setTimeout(() => healthCheck(), 2e4);
+setInterval(() => healthCheck(), 30 * 6e4);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) setTimeout(healthCheck, 5e3);
+  if (!document.hidden) setTimeout(() => healthCheck(), 5e3);
 });
 /* one-time: turn ad-free back on if an earlier version switched it off automatically */
 if (!LS.get("noadsMig", false)) {
