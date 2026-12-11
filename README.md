@@ -9,6 +9,7 @@
 | 🤫 صراحة | https://ilo0ol.github.io/experiments/saraha/ (الإضافات الاختيارية في [saraha/SETUP.md](saraha/SETUP.md)) |
 | 🐋 أرض العجايب | https://ilo0ol.github.io/experiments/ajayib/ |
 | ☕ المقهوي | https://ilo0ol.github.io/experiments/mqahwi/ |
+| ⚔️ حرب الرمال | https://ilo0ol.github.io/experiments/rimal/ |
 | 💻 التابلت كمبيوتر | https://ilo0ol.github.io/experiments/tablet-desktop/ |
 
 ## أدوات للحياة اليومية والمحلات
