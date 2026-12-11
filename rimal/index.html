@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>حرب الرمال</title>
-<meta name="claude:search" content="حرب الرمال: لعبة استراتيجية فورية (RTS) بالصحراء ضد الكمبيوتر. تجمع التمر من النخل والذهب من المناجم، تبني بيوت شعر وثكنة وإسطبل وورشة وحدّاد وأبراج، وتدرّب رمّاحين ورماة وفرسان وهجّانة ومنجنيق وبطل عشان تهدم قلعة العدو. فيها درس تعليمي، وأوضاع ٢ ضد ٢ والكل ضد الكل، وعواصف رملية وقوافل تنهبها، ولعب أونلاين ضد صاحبك، وتتثبّت كتطبيق على الجوال. A real-time strategy game on a golden desert map with mud-brick forts, black tents, palm groves, oases, fog of war, a minimap and touch controls, in the spirit of classic base-building RTS games.">
+<meta name="claude:search" content="حرب الرمال: لعبة استراتيجية فورية (RTS) بالصحراء ضد الكمبيوتر. تجمع التمر من النخل والذهب من المناجم، تبني بيوت شعر وثكنة وإسطبل وورشة وحدّاد وأبراج، وتدرّب رمّاحين ورماة وفرسان وهجّانة ومنجنيق وبطل عشان تهدم قلعة العدو. فيها حملة قصص من خمس مهمات، وخرايط صحراء وواحات وجبال وساحل فيه ميناء، ونجوم للجنود القدامى، وإعادة للمعركة، وإنجازات، ولعب أونلاين ضد صاحبك أو معه. وفيها درس تعليمي، وأوضاع ٢ ضد ٢ والكل ضد الكل، وعواصف رملية وقوافل تنهبها، ولعب أونلاين ضد صاحبك، وتتثبّت كتطبيق على الجوال. A real-time strategy game on a golden desert map with mud-brick forts, black tents, palm groves, oases, fog of war, a minimap and touch controls, in the spirit of classic base-building RTS games.">
 <meta name="description" content="حرب الرمال: ابنِ قلعتك بالصحراء، اجمع التمر والذهب، جهّز جيشك ودمّر قلعة العدو.">
 <meta name="theme-color" content="#24160c">
 <meta name="mobile-web-app-capable" content="yes">
@@ -162,6 +162,53 @@ details.help summary{cursor:pointer;font-weight:800;padding:8px 0;min-height:40p
 #iosTip[hidden]{display:none}
 @media (max-height:520px){#groups{gap:5px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + min(118px,26vh) + 8px)}.gb{width:40px;height:40px}.gb img{width:27px;height:27px}#coach{top:52px;width:min(60vw,430px);padding:6px 10px 8px}#coach p{font-size:14px}#netBar{bottom:110px}}
 @media (prefers-reduced-motion:reduce){.toast{animation:none}.pulse{animation:none;box-shadow:0 0 0 3px var(--gold)}}
+#obj{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 54px);left:50%;transform:translateX(-50%);max-width:min(92vw,470px);border:0;color:var(--ink);font:800 15px/1.3 Tajawal,sans-serif;background:rgba(58,36,18,.95);border-radius:999px;padding:8px 16px;box-shadow:0 4px 14px #0006,inset 0 0 0 1.5px rgba(233,185,73,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;min-height:36px}
+#obj[hidden]{display:none}
+#obj b{color:var(--gold)}
+#obj:not([hidden])~#toasts{top:calc(max(8px,env(safe-area-inset-top)) + 98px)}
+.toast.ach{background:linear-gradient(#6b4a12,#3d2808);box-shadow:0 4px 14px #0006,inset 0 0 0 1.5px var(--gold)}
+#rpBar{pointer-events:auto;flex:1;display:flex;align-items:center;gap:10px;background:var(--glass);border-radius:18px;padding:10px 12px;box-shadow:0 4px 18px #0006;min-height:66px;align-self:stretch}
+#rpBar[hidden]{display:none}
+#rpBar input{flex:1;accent-color:#e9b949;height:32px;margin:0}
+#rpSpd{direction:ltr}
+@media (max-width:560px){#rpBar{flex-wrap:wrap;gap:8px 10px;padding:8px 12px 10px}#rpBar input{flex:1 1 100%;order:-1;height:28px}#rpTime{margin-inline-end:auto}}
+#rpTime{font:800 15px/1 Tajawal,sans-serif;font-variant-numeric:tabular-nums;direction:ltr;white-space:nowrap}
+.rb{flex:none;min-width:46px;height:46px;border-radius:12px;border:0;background:var(--glass2);font:800 16px/1 Tajawal,sans-serif;cursor:pointer;display:grid;place-items:center;padding:0 10px}
+.rb svg{width:20px;height:20px}
+.rb.go{background:var(--gold);color:#2a1a0e}
+.rpt{display:none;pointer-events:auto;align-items:center;background:var(--glass);border-radius:999px;padding:9px 16px;font:700 17px/1 "Reem Kufi",Tajawal,sans-serif;color:var(--gold);box-shadow:0 2px 10px #0005}
+#game.rp .rpt{display:flex}
+#game.rp #panel,#game.rp #groups,#game.rp .res,#game.rp #bIdle,#game.rp #bArmy,#game.rp #bMenu{display:none}
+.seg.four button{padding:9px 12px}
+.ml{display:grid;gap:8px;margin:6px 0 4px;text-align:start}
+.mi{display:flex;align-items:center;gap:12px;min-height:60px;border:0;border-radius:14px;background:#0004;padding:8px 12px;cursor:pointer;text-align:start;font:800 17px/1.3 Tajawal,sans-serif}
+.ml[hidden]{display:none}
+.mi .n{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--gold);color:#2a1a0e;font:700 18px/1 "Reem Kufi",Tajawal,sans-serif}
+.mi small{display:block;font-size:13px;opacity:.75;font-weight:500}
+.mi.done .n{background:#6fd05a}
+.mi:disabled{opacity:.45;cursor:default}
+.mi:not(:disabled):active{transform:scale(.98)}
+h3{font:700 26px/1.2 "Reem Kufi",Tajawal,sans-serif;margin:0 0 10px;color:var(--gold)}
+.story{font-size:16px;line-height:1.65;margin:0 0 12px;text-align:start}
+.goal{background:#0004;border-radius:12px;padding:10px 12px;font-weight:700;line-height:1.55;text-align:start;margin:0 0 16px}
+.goal b{color:var(--gold)}
+.cdone{background:rgba(111,208,90,.15);border-radius:12px;padding:8px 12px;font-weight:700;margin:6px 0 0}
+.cdone[hidden]{display:none}
+.al{display:grid;gap:6px;text-align:start;margin:4px 0 8px}
+.ai{display:flex;align-items:center;gap:10px;background:#0004;border-radius:12px;padding:7px 10px}
+.ai svg{width:32px;height:32px;flex:none}
+.ai b{display:block;font-size:15px}
+.ai small{font-size:13px;opacity:.8}
+.ai.off{opacity:.5}
+#eAch{display:flex;align-items:center;gap:10px;background:linear-gradient(#6b4a12,#3d2808);box-shadow:inset 0 0 0 1.5px var(--gold);border-radius:14px;padding:8px 12px;margin:-6px 0 14px;text-align:start;font-weight:700;font-size:15px}
+#eAch[hidden]{display:none}
+#eAch svg{width:30px;height:30px;flex:none}
+#eAch b{color:var(--gold)}
+#eHeat{margin:-4px 0 16px}
+#eHeat[hidden]{display:none}
+#heat{width:min(210px,52vw);height:min(210px,52vw);border-radius:14px;box-shadow:0 0 0 2px rgba(251,241,222,.25);display:block;margin:0 auto}
+.small{font-size:14px;opacity:.85;margin:-6px 0 12px}
+@media (max-height:520px){#obj{top:52px;font-size:14px}#rpBar{min-height:54px;padding:6px 10px}.rb{height:40px;min-width:40px}#heat{width:150px;height:150px}}
 </style>
 </head>
 <body>
@@ -169,6 +216,7 @@ details.help summary{cursor:pointer;font-weight:800;padding:8px 0;min-height:40p
   <canvas id="cv" aria-label="ساحة المعركة"></canvas>
 
   <div id="top">
+    <b class="rpt">إعادة المعركة</b>
     <div class="res" title="تمر"><svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="11.5" rx="5.6" ry="7.2" fill="#8a3f1c"/><ellipse cx="8.2" cy="9" rx="1.7" ry="3.2" fill="#c96f3a"/><path d="M10 4.4c.4-1.7 1.8-2.6 3.4-2.6" stroke="#6d8a2e" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg><b id="rFood">0</b></div>
     <div class="res" title="ذهب"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1.5 16l3.6-6.4h9.8L18.5 16z" fill="#cf9119"/><path d="M5.1 9.6l2.2-3.8h5.4l2.2 3.8z" fill="#f4c542"/><path d="M7.3 5.8h5.4l-1.1-2h-3.2z" fill="#ffe7a0"/></svg><b id="rGold">0</b></div>
     <div class="res" id="popBox" title="السكان"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="6" r="3" fill="#f3e3c3"/><path d="M1.5 17c0-3.6 2.4-6 5.5-6s5.5 2.4 5.5 6z" fill="#f3e3c3"/><circle cx="14" cy="7" r="2.4" fill="#c9b28c"/><path d="M12.5 11.4c3.4-.6 6 1.6 6 5.6h-4.3" fill="#c9b28c"/></svg><b id="rPop">0/0</b></div>
@@ -185,6 +233,7 @@ details.help summary{cursor:pointer;font-weight:800;padding:8px 0;min-height:40p
   </div>
 
   <div id="coach" hidden role="status"><div class="ch"><b id="cStep"></b><button id="cSkip">تخطّي الدرس</button></div><p id="cText"></p><button class="btn" id="cOk" hidden>تمام</button></div>
+  <button id="obj" hidden aria-live="polite"></button>
   <div id="toasts" aria-live="polite"></div>
   <div id="netBar" hidden role="status"></div>
 
@@ -193,6 +242,13 @@ details.help summary{cursor:pointer;font-weight:800;padding:8px 0;min-height:40p
       <div class="ph"><b class="nm" id="pName"></b><span class="inf" id="pInfo"></span><button class="x" id="pClose" aria-label="إلغاء التحديد">×</button></div>
       <p class="tip" id="pTip" hidden></p>
       <div class="row" id="pRow"></div>
+    </div>
+    <div id="rpBar" hidden>
+      <button class="rb go" id="rpPlay" aria-label="وقّف"></button>
+      <input type="range" id="rpSeek" min="0" max="1000" value="0" aria-label="وقت الإعادة">
+      <b id="rpTime">0:00</b>
+      <button class="rb" id="rpSpd" aria-label="سرعة الإعادة">×4</button>
+      <button class="rb" id="rpExit">خروج</button>
     </div>
     <canvas id="mini" aria-label="الخريطة المصغّرة"></canvas>
   </div>
@@ -215,6 +271,13 @@ details.help summary{cursor:pointer;font-weight:800;padding:8px 0;min-height:40p
         <button data-s="m" aria-pressed="true">متوسطة</button>
         <button data-s="l" aria-pressed="false">كبيرة</button>
       </div>
+      <p class="lbl">شكل الخريطة</p>
+      <div class="seg four" role="group" aria-label="شكل الخريطة">
+        <button data-th="desert" aria-pressed="true">صحراء</button>
+        <button data-th="oasis" aria-pressed="false">واحات</button>
+        <button data-th="mountain" aria-pressed="false">جبال</button>
+        <button data-th="coast" aria-pressed="false">ساحل</button>
+      </div>
       <p class="lbl">الصعوبة</p>
       <div class="seg" role="group" aria-label="الصعوبة">
         <button data-d="easy" aria-pressed="false">سهل</button>
@@ -223,12 +286,14 @@ details.help summary{cursor:pointer;font-weight:800;padding:8px 0;min-height:40p
       </div>
       <div class="row2">
         <button class="btn" id="bStart">ابدأ المعركة</button>
+        <button class="btn alt" id="bCamp">الحملة</button>
         <button class="btn alt" id="bCont" hidden>كمّل لعبتك</button>
       </div>
       <div class="row3">
         <button class="btn alt sm" id="bTut">تعلّم اللعب</button>
-        <button class="btn alt sm" id="bOnline">العب أونلاين ضد صاحبك</button>
+        <button class="btn alt sm" id="bOnline">العب أونلاين مع صاحبك</button>
       </div>
+      <button class="link" id="bAch">إنجازاتك</button>
       <button class="link" id="bInstall" hidden>ثبّتها على جوالك كتطبيق</button>
       <p id="iosTip" hidden>بالآيفون: اضغط زر المشاركة تحت، واختر «إضافة إلى الشاشة الرئيسية».</p>
       <details class="help" id="help" open>
@@ -241,10 +306,13 @@ details.help summary{cursor:pointer;font-weight:800;padding:8px 0;min-height:40p
           <li><b>الحدّاد:</b> ترقّي فيه هجوم جيشك ودروعه وسرعة جمع العمّال، وكل ترقية لها مستويين.</li>
           <li><b>العمّال:</b> إذا العامل يبني وحطّيت له مبنى ثاني، يخلص الأول ويروح للثاني واللي بعده.</li>
           <li><b>المجموعات:</b> اختر جيش واضغط مطوّل على زر 1 أو 2 أو 3 تحت يسار الشاشة تحفظه، وبعدين ضغطة وحدة ترجع تختاره، وضغطتين تروح له.</li>
+          <li><b>الميناء:</b> ابنه لاصق بالماء، بحر أو واحة، ويجيب لك ذهب من التجارة كل ١٠ ثواني.</li>
+          <li><b>النجوم:</b> الجندي اللي يقتل أعداء ياخذ نجمة، لين يوصل ٣ نجوم، وكل نجمة تزيد هجومه وصحته.</li>
           <li><b>الصحراء:</b> كل فترة تهب عاصفة رملية تقلّل الرؤية على الكل، وتمر قوافل تجارية تقدر تنهبها وتاخذ ذهبها.</li>
           <li><b>بالجوال:</b> اضغط على وحدة تختارها، واضغط بالأرض تحرّكها. اسحب بإصبع تحرّك الخريطة، وبإصبعين تكبّر وتصغّر. اضغط مطوّل واسحب تختار مجموعة، وضغطتين على وحدة تختار كل اللي من نوعها بالشاشة.</li>
           <li><b>بالكمبيوتر:</b> اسحب بالماوس تختار مجموعة، والكليك على الأرض أو كليك يمين يعطي أمر. الأسهم أو WASD تحرّك الكاميرا، والعجلة تكبّر. H يرجعك للقلعة، و P يوقّف اللعبة. الأرقام 1 و2 و3 تختار المجموعة، ومع Ctrl أو Shift تحفظها، و G صيحة البطل.</li>
           <li><b>الفوز:</b> اهدم كل مباني العدو. وإذا انهدمت مبانيك كلها تخسر.</li>
+          <li><b>الحملة:</b> خمس مهمات ورا بعض، لكل وحدة قصة وهدف. وبعد كل معركة تقدر تشوف إعادتها، وخريطة توضّح وين صارت المعارك.</li>
         </ul>
       </details>
     </div></div>
@@ -269,13 +337,19 @@ details.help summary{cursor:pointer;font-weight:800;padding:8px 0;min-height:40p
 
   <div class="ov" id="ovOnline" hidden>
     <div class="card"><div class="sadu"></div><div class="in">
-      <h2>العب ضد صاحبك</h2>
+      <h2>العب أونلاين</h2>
       <p class="lead">واحد منكم يسوّي غرفة ويعطي رقمها لصاحبه، والثاني يكتب الرقم ويدخل.</p>
       <div id="oCode" hidden>
         <p class="lbl">رقم غرفتك، أعطه لصاحبك:</p>
         <div class="code" id="oNum">…</div>
       </div>
       <div id="oJoin">
+        <p class="lbl">نوع المعركة (اللي يسوّي الغرفة يختار)</p>
+        <div class="seg" role="group" aria-label="نوع المعركة أونلاين">
+          <button data-n="online" aria-pressed="true">ضد صاحبك</button>
+          <button data-n="coop" aria-pressed="false">مع صاحبك ضد الكمبيوتر</button>
+        </div>
+        <p class="small">مع صاحبك: تلعبون ٢ ضد ٢ على الصعوبة وحجم الخريطة اللي بالشاشة الرئيسية.</p>
         <button class="btn" id="oHost">سوّ غرفة</button>
         <div class="or">أو</div>
         <div class="join"><input id="oIn" inputmode="numeric" maxlength="5" placeholder="12345" aria-label="رقم الغرفة" autocomplete="off"><button class="btn" id="oGo">ادخل</button></div>
@@ -290,10 +364,38 @@ details.help summary{cursor:pointer;font-weight:800;padding:8px 0;min-height:40p
       <h2 id="eTitle"></h2>
       <p class="lead" id="eLead"></p>
       <div class="stats" id="eStats"></div>
+      <div id="eAch" hidden></div>
+      <div id="eHeat" hidden><p class="lbl">وين صارت المعارك</p><canvas id="heat" width="440" height="440" aria-label="خريطة توضّح وين صارت المعارك"></canvas></div>
       <div class="row2">
         <button class="btn" id="bAgain">العب مرة ثانية</button>
         <button class="btn alt" id="bHome2">القائمة</button>
       </div>
+      <button class="link" id="bReplay" hidden>شوف إعادة المعركة</button>
+    </div></div>
+  </div>
+
+  <div class="ov" id="ovCamp" hidden>
+    <div class="card"><div class="sadu"></div><div class="in">
+      <h2>الحملة</h2>
+      <div class="ml" id="cList"></div>
+      <p class="cdone" id="cDone" hidden>خلصت الحملة كلها! تقدر تعيد أي مهمة.</p>
+      <div id="cBrief" hidden>
+        <p class="lbl" id="cbNum"></p>
+        <h3 id="cbName"></h3>
+        <p class="story" id="cbStory"></p>
+        <p class="goal" id="cbGoal"></p>
+        <button class="btn" id="cbGo">ابدأ المهمة</button>
+      </div>
+      <button class="link" id="cBack">رجوع</button>
+    </div></div>
+  </div>
+
+  <div class="ov" id="ovAch" hidden>
+    <div class="card"><div class="sadu"></div><div class="in">
+      <h2>إنجازاتك</h2>
+      <p class="lbl" id="achN"></p>
+      <div class="al" id="aList"></div>
+      <button class="link" id="aBack">رجوع</button>
     </div></div>
   </div>
 </div>
