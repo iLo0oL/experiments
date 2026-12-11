@@ -45,6 +45,8 @@ async function migrate() {
     alter table reminders add column if not exists hr int not null default 9;
     alter table reminders add column if not exists late boolean not null default true;
     create table if not exists doc_snaps(doc_id text not null references docs(id) on delete cascade, tag text not null, rev int not null, people int not null default 0, body jsonb not null, created_at bigint not null, primary key(doc_id, tag));
+    create table if not exists scores(board text not null, pid text not null, name text not null, val int not null, created_at bigint not null, primary key(board, pid));
+    create index if not exists scores_rank on scores(board, val, created_at);
   `);
 }
 async function kvGet(k) { const r = await q('select v from kv where k=$1', [k]); return r.rows[0] ? r.rows[0].v : null; }
@@ -280,6 +282,26 @@ function birthNews(docId, body, born) {
   }, 20000);
   bornQ.set(docId, q0);
 }
+/* ---------- جداول النتائج (تحدي حرب الرمال اليومي): أقل وقت يفوز ---------- */
+const BOARD_RE = /^[a-z0-9-]{3,40}$/, PID_RE = /^[a-z0-9]{6,24}$/;
+async function boardOut(board, pid) {
+  const top = (await q('select pid, name, val from scores where board=$1 order by val, created_at limit 10', [board])).rows.map(r => ({ name: r.name, v: r.val, me: r.pid === pid }));
+  let me = null; if (pid) { const r = (await q('select val from scores where board=$1 and pid=$2', [board, pid])).rows[0]; if (r) me = { v: r.val, rank: +(await q('select count(*)::int + 1 as n from scores where board=$1 and val<$2', [board, r.val])).rows[0].n }; }
+  return { top, me };
+}
+route('GET', '/api/scores/:board', async (req, b, p, url) => {
+  if (!BOARD_RE.test(p.board)) fail(400, 'bad_board'); limit(req, 'scores-get', 120, 600e3);
+  const pid = str(url.searchParams.get('p'), 24); return boardOut(p.board, PID_RE.test(pid) ? pid : null);
+});
+route('POST', '/api/scores/:board', async (req, b, p) => {
+  if (!BOARD_RE.test(p.board)) fail(400, 'bad_board');
+  const pid = str(b.p, 24), name = str(b.name, 16).replace(/[\u0000-\u001f]/g, '').trim(), v = int(b.v);
+  if (!PID_RE.test(pid) || !name || v == null || v < 10 || v > 86400) fail(400, 'bad_score');
+  limit(req, 'scores-post', 30, 3600e3);
+  await q('insert into scores(board, pid, name, val, created_at) values($1,$2,$3,$4,$5) on conflict(board, pid) do update set name=excluded.name, val=least(scores.val, excluded.val), created_at=case when excluded.val < scores.val then excluded.created_at else scores.created_at end', [p.board, pid, name, v, now()]);
+  return boardOut(p.board, pid);
+});
+
 route('GET', '/api/push/key', async () => ({ key: (await vapid()).publicKey }));
 
 /* ---------- اقتراحات (شجرتنا): اللي معه رابط العرض يقترح، وصاحب رابط التعديل يعتمد أو يرفض ---------- */
@@ -676,7 +698,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 async function cleanupTick() {
-  try { await q('delete from docs where last_read < $1', [now() - 400 * 864e5]); await q('delete from reminders where day < $1', [addDaysISO(todayISO(), -30)]); await q('delete from bookings where starts < $1', [now() - 400 * 864e5]); } catch (e) { console.error('cleanup', e.message); }
+  try { await q('delete from docs where last_read < $1', [now() - 400 * 864e5]); await q('delete from reminders where day < $1', [addDaysISO(todayISO(), -30)]); await q('delete from bookings where starts < $1', [now() - 400 * 864e5]); await q('delete from scores where created_at < $1', [now() - 60 * 864e5]); } catch (e) { console.error('cleanup', e.message); }
 }
 process.on('unhandledRejection', e => console.error('unhandled', e));
 async function start() {
