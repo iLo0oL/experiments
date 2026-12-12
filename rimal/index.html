@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>حرب الرمال</title>
 <meta name="claude:search" content="حرب الرمال: لعبة استراتيجية فورية (RTS) بالصحراء ضد الكمبيوتر. تجمع التمر من النخل والذهب من المناجم، تبني بيوت شعر وثكنة وإسطبل وورشة وحدّاد وأبراج، وتدرّب رمّاحين ورماة وفرسان وهجّانة ومنجنيق وبطل عشان تهدم قلعة العدو. فيها حملة قصص من خمس مهمات، وخرايط صحراء وواحات وجبال وساحل فيه ميناء، ونجوم للجنود القدامى، وإعادة للمعركة، وإنجازات، ولعب أونلاين ضد صاحبك أو معه. وفيها درس تعليمي، وأوضاع ٢ ضد ٢ والكل ضد الكل، وعواصف رملية وقوافل تنهبها، ولعب أونلاين ضد صاحبك، وتتثبّت كتطبيق على الجوال. A real-time strategy game on a golden desert map with mud-brick forts, black tents, palm groves, oases, fog of war, a minimap and touch controls, in the spirit of classic base-building RTS games.">
-<meta name="description" content="حرب الرمال: لعبة استراتيجية بالصحراء. اختر قبيلتك، وابنِ قلعتك وجيشك وأسطولك، والعب الحملات والتحدي اليومي ووضع الصمود، أو أونلاين مع أصحابك.">
+<meta name="description" content="حرب الرمال: لعبة استراتيجية بالصحراء. اختر قبيلتك، وابنِ قلعتك وجيشك وأسطولك، والعب الحملات والتحدي اليومي وبطولة الأسبوع ووضع الصمود، أو أونلاين مع أصحابك.">
 <meta name="theme-color" content="#24160c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -50,6 +50,17 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .toast.bad{background:rgba(122,26,18,.94)}
 .daily.surv{background:linear-gradient(100deg,#1d4a3c,#2c6a52);box-shadow:inset 0 0 0 1.5px rgba(140,220,170,.55);margin-top:8px}
 .daily.surv .dt{color:#bff0cf}
+.daily.wk{background:linear-gradient(100deg,#35265e,#523d8a);box-shadow:inset 0 0 0 1.5px rgba(205,185,255,.55);margin-top:8px}
+.daily.wk .dt{color:#e4d8ff}
+.wks{display:grid;gap:8px;margin:0 0 12px}
+.wks button{display:flex;align-items:center;gap:10px;min-height:62px;border:0;border-radius:14px;background:#0004;color:var(--ink);padding:8px 12px;cursor:pointer;text-align:start;font:inherit}
+.wks button:active{transform:translateY(1px)}
+.wks .n{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--gold);color:#2a1a0e;font-weight:800}
+.wks .tx{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.wks .tx b{font-size:16px}
+.wks .tx small{font-size:13px;opacity:.75}
+.wks .tm{flex:none;font-weight:800;color:var(--gold)}
+#wkTot{text-align:center;font-weight:800;margin:0 0 12px}
 .dq{margin:12px 0 0;background:#0003;border-radius:16px;padding:10px 12px 6px;text-align:start}
 .dq .lbl{display:flex;justify-content:space-between;margin:0 0 8px}
 .dq #dqStars{color:var(--gold);font-weight:800}
@@ -69,6 +80,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .ccap{margin:0 4px 6px;font-size:14px;font-weight:800}
 .clegend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;font-weight:700;margin:0 4px 4px;opacity:.92}
 .clegend span{display:inline-flex;align-items:center;gap:6px}
+.clegend i{width:22px;height:2.5px;border-radius:1px;display:inline-block;flex:none}
 .clegend i,.ctip i{width:14px;height:2.5px;border-radius:2px;display:inline-block;flex:none}
 #chSvg{width:100%;height:auto;display:block;direction:ltr;touch-action:pan-y;overflow:visible}
 #chSvg .ax{fill:rgba(251,241,222,.68);font:600 11px Tajawal,sans-serif}
@@ -107,6 +119,38 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .ib[hidden]{display:none}
 #chatPop{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 52px);left:max(10px,env(safe-area-inset-left));display:grid;gap:6px;background:var(--glass);border-radius:16px;padding:8px;box-shadow:0 6px 20px #0007;z-index:6;min-width:170px}
 #chatPop[hidden]{display:none}
+#dipPop{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 52px);left:max(10px,env(safe-area-inset-left));display:grid;gap:6px;background:var(--glass);border-radius:16px;padding:10px;box-shadow:0 6px 20px #0007;z-index:6;width:min(300px,calc(100vw - 20px))}
+#dipPop[hidden]{display:none}
+#meFlag{display:block;margin:0 auto 10px;width:260px;max-width:100%;height:auto}
+.mecol{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.mecol button{width:44px;height:44px;border-radius:50%;border:3px solid transparent;background:var(--sw);cursor:pointer;box-shadow:0 2px 8px #0006}
+.mecol button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 3px var(--gold)}
+.chips.emb{grid-template-columns:repeat(4,minmax(0,1fr))}
+.chips.emb button:first-child{grid-column:span 4}
+.hero{background:#0004;border-radius:14px;padding:12px;margin:0 0 14px;text-align:start}
+.hero .hl{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.hero .hl b{font-size:18px;color:var(--gold)}
+.hero .hl small{font-size:13px;opacity:.8}
+.xpb{display:block;height:8px;border-radius:999px;background:#0006;margin:8px 0 10px;overflow:hidden}
+.xpb i{display:block;height:100%;background:var(--gold);border-radius:999px}
+.hero ul{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:6px}
+.hero li{display:flex;gap:8px;align-items:center;font-size:14px;opacity:.55}
+.hero li.on{opacity:1}
+.hero li b{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#0005;font-size:13px}
+.hero li.on b{background:var(--gold);color:#2a1a0e}
+.hero .small{margin:0}
+#eHero{margin:0 0 12px;font-weight:700}
+#eHero.up{color:var(--gold)}
+.mw{position:relative;flex:none;display:flex}
+#seaTag{position:absolute;top:-11px;left:50%;transform:translateX(-50%);background:var(--glass);border:2px solid var(--sc,#cbb79a);border-radius:999px;padding:2px 10px 3px;font:800 13px/1.2 Tajawal,sans-serif;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px #0006}
+#seaTag[hidden]{display:none}
+#dipPop h4{margin:0 2px 2px;font-size:16px}
+#dipPop .dp{display:grid;gap:4px;background:var(--glass2);border-radius:12px;padding:8px 10px;border-inline-start:5px solid var(--pc)}
+#dipPop .dp small{font-size:13px;font-weight:700;opacity:.8}
+#dipPop .dr{display:flex;gap:6px;flex-wrap:wrap}
+#dipPop .dr button{flex:1;display:grid;place-items:center;border:0;border-radius:10px;background:#e9b949;color:#2a1a0e;font:800 14px/1.2 Tajawal,sans-serif;padding:9px 8px;cursor:pointer;min-height:40px}
+#dipPop .dr button.al{background:#3cb868}
+#dipPop .dn{margin:2px;font-size:12.5px;opacity:.8;line-height:1.5}
 #chatPop button{border:0;border-radius:12px;background:var(--glass2);color:inherit;font:800 16px/1.2 Tajawal,sans-serif;padding:10px 12px;text-align:start;cursor:pointer;border-inline-start:5px solid var(--pc,#cbb79a);display:grid;gap:2px}
 #chatPop button small{font-size:12px;font-weight:700;opacity:.75}
 #chatPop button:active{transform:scale(.97)}
@@ -336,6 +380,7 @@ h3{font:700 26px/1.2 "Reem Kufi",Tajawal,sans-serif;margin:0 0 10px;color:var(--
     <div class="res" id="popBox" title="السكان"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="6" r="3" fill="#f3e3c3"/><path d="M1.5 17c0-3.6 2.4-6 5.5-6s5.5 2.4 5.5 6z" fill="#f3e3c3"/><circle cx="14" cy="7" r="2.4" fill="#c9b28c"/><path d="M12.5 11.4c3.4-.6 6 1.6 6 5.6h-4.3" fill="#c9b28c"/></svg><b id="rPop">0/0</b></div>
     <span class="sp"></span>
     <button class="ib" id="bChat" hidden aria-label="رسائل سريعة" title="رسائل سريعة"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.5h14a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-4 3v-3H3A1.5 1.5 0 0 1 1.5 13V6A1.5 1.5 0 0 1 3 4.5z" fill="currentColor"/><circle cx="6.5" cy="9.5" r="1.2" fill="#2a1a0e"/><circle cx="10" cy="9.5" r="1.2" fill="#2a1a0e"/><circle cx="13.5" cy="9.5" r="1.2" fill="#2a1a0e"/></svg></button>
+    <button class="ib" id="bDip" hidden aria-label="الهدنة والتحالف" title="الهدنة والتحالف"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1 8.6l3.2-3.1 3.4 1.3 2.4-1.3 2.4 1.3 3.4-1.3L19 8.6l-3.1 2.7-4.8 4.3a1.5 1.5 0 0 1-2.2 0l-4.8-4.3z" fill="currentColor"/><path d="M7.2 9.4l2.8 2.5 2.8-2.5" stroke="#2a1a0e" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg></button>
     <button class="ib" id="bIdle" aria-label="العمّال الفاضين" title="العمّال الفاضين"><img id="iIdle" alt=""><span class="bd" id="nIdle" hidden>0</span></button>
     <button class="ib" id="bArmy" aria-label="اختر الجيش كله" title="اختر الجيش كله"><img id="iArmy" alt=""></button>
     <button class="ib" id="bMenu" aria-label="وقّف اللعبة" title="وقّف اللعبة"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="4.4" height="14" rx="1.4" fill="currentColor"/><rect x="11.6" y="3" width="4.4" height="14" rx="1.4" fill="currentColor"/></svg></button>
@@ -350,6 +395,7 @@ h3{font:700 26px/1.2 "Reem Kufi",Tajawal,sans-serif;margin:0 0 10px;color:var(--
   <div id="coach" hidden role="status"><div class="ch"><b id="cStep"></b><button id="cSkip">تخطّي الدرس</button></div><p id="cText"></p><button class="btn" id="cOk" hidden>تمام</button></div>
   <button id="obj" hidden aria-live="polite"></button>
   <div id="chatPop" hidden role="menu" aria-label="رسائل سريعة"></div>
+  <div id="dipPop" hidden role="dialog" aria-label="الهدنة والتحالف"></div>
   <div id="toasts" aria-live="polite"></div>
   <div id="netBar" hidden role="status"></div>
 
@@ -384,13 +430,14 @@ h3{font:700 26px/1.2 "Reem Kufi",Tajawal,sans-serif;margin:0 0 10px;color:var(--
         <button class="rb" id="edExit">خروج</button>
       </div>
     </div>
-    <canvas id="mini" aria-label="الخريطة المصغّرة"></canvas>
+    <div class="mw"><canvas id="mini" aria-label="الخريطة المصغّرة"></canvas><span id="seaTag" hidden></span></div>
   </div>
 
   <div class="ov" id="ovStart">
     <div class="card"><div class="sadu"></div><div class="in">
       <h1>حرب الرمال</h1>
       <p class="lead">ابنِ قلعتك بالصحراء، اجمع التمر والذهب، جهّز جيشك، واهدم مباني العدو كلها.</p>
+      <div class="shared" id="shRp" hidden><b id="shRpT"></b><div class="row2"><button class="btn sm" id="shRpGo" hidden>شوفها</button></div></div>
       <div class="tri" id="triRow"></div>
       <p class="lbl">نوع المعركة</p>
       <div class="chips" role="group" aria-label="نوع المعركة">
@@ -434,6 +481,7 @@ h3{font:700 26px/1.2 "Reem Kufi",Tajawal,sans-serif;margin:0 0 10px;color:var(--
         <button class="btn alt" id="bCont" hidden>كمّل لعبتك</button>
       </div>
       <button class="daily" id="bDaily"><span class="dt">تحدي اليوم</span><span class="dd" id="dDesc"></span></button>
+      <button class="daily wk" id="bWeek"><span class="dt">بطولة الأسبوع</span><span class="dd" id="wDesc"></span></button>
       <button class="daily surv" id="bSurv"><span class="dt">الصمود</span><span class="dd" id="sDesc"></span></button>
       <div class="dq" id="dqBox"><p class="lbl"><span>مهام اليوم</span><span id="dqStars"></span></p><ul id="dqList"></ul><p class="small">كل مهمة تخلصها تعطيك نجمة. تتقدّم فيها من أي معركة، وتتغيّر كل يوم.</p></div>
       <div class="row3">
@@ -443,6 +491,7 @@ h3{font:700 26px/1.2 "Reem Kufi",Tajawal,sans-serif;margin:0 0 10px;color:var(--
       </div>
       <div class="shared" id="shMap" hidden><b>وصلتك خريطة من صاحبك!</b><div class="row2"><button class="btn sm" id="shPlay">العبها</button><button class="btn alt sm" id="shEdit">عدّلها</button></div></div>
       <button class="link" id="bAch">إنجازاتك</button>
+      <button class="link" id="bMe">رايتك وبطلك</button>
       <button class="link" id="bGal">معرض خرايط اللاعبين</button>
       <button class="link" id="bInstall" hidden>ثبّتها على جوالك كتطبيق</button>
       <p id="iosTip" hidden>بالآيفون: اضغط زر المشاركة تحت، واختر «إضافة إلى الشاشة الرئيسية».</p>
@@ -474,6 +523,15 @@ h3{font:700 26px/1.2 "Reem Kufi",Tajawal,sans-serif;margin:0 0 10px;color:var(--
           <li><b>الصمود:</b> موجات أعداء ما تخلص، وكل موجة أقوى من اللي قبلها. اصمد أطول وقت تقدر، وشوف ترتيبك بجدول اللاعبين.</li>
           <li><b>مهام اليوم:</b> كل يوم ثلاث مهام صغيرة، وكل مهمة تخلصها تعطيك نجمة.</li>
           <li><b>الرتب:</b> كل فوز أونلاين يرفع رتبتك، من «راعي غنم» لين «شيخ القبائل»، وتطلع رتبتك عند اللي يلعبون معك.</li>
+          <li><b>الكشّاف:</b> يطلع من القلعة، سريع ويشوف بعيد. اضغط «استكشف» ويلف الخريطة لحاله ويكشف لك وين العدو.</li>
+          <li><b>جمل التجارة:</b> يطلع من السوق. لازم يكون فيه سوق ثاني يبعد ١٤ مربع أو أكثر، لك أو لحليفك. يروح ويرجع ويجيب ذهب، وكل ما بعد السوق الثاني زاد الذهب، وسوق الحليف يعطي زيادة. انتبه، العدو يقدر يقتله بالطريق.</li>
+          <li><b>الهدنة والتحالف:</b> بـ«الكل ضد الكل» ضد الكمبيوتر، زر 🤝 يعرض على واحد منهم هدنة ٤ دقايق ما يهجم فيها أحد على الثاني، أو تحالف ضد الأقوى. الكمبيوتر يوافق إذا شاف إن هذا يفيده، وإذا رفض تقدر تعرض عليه مرة ثانية بعد دقيقة.</li>
+          <li><b>برج السور والخندق:</b> بعد ما تبني برج، تقدر تبني «برج السور» على قطعة من سورك ويرمي على العدو. و«الخندق» رخيص: العدو يبطى فيه لأقل من النص، وجنودك اللي فيه تخف عليهم السهام.</li>
+          <li><b>المواسم:</b> كل موسم ٤ دقايق. بالربيع يكثر النخل وجمع التمر أسرع، وبالصيف الجيش أبطأ شوي إلا الجمال، وبالخريف تكثر القوافل، وبالشتاء تجي السيول أسرع.</li>
+          <li><b>رايتك:</b> من «رايتك وبطلك» تختار لونك وشعارك، والشعار يطلع على قلعتك. بالأونلاين، إذا صاحبك اختار نفس اللون ياخذ لون ثاني.</li>
+          <li><b>بطلك يكبر:</b> بطلك ياخذ خبرة من كل عدو يقتله، وكل مرة يستخدم قدرته، وإذا بقى حي أو فزت. كل مستوى يزيد صحته وهجومه، وبالمستوى ٣ و٥ و٧ و١٠ ياخذ ميزة جديدة.</li>
+          <li><b>أرسل الإعادة:</b> بعد المعركة اضغط «أرسل الإعادة لصاحبك» ويطلع لك رابط، وصاحبك يفتحه ويتفرّج على معركتك. الإعادة تنحفظ ٣٠ يوم.</li>
+          <li><b>بطولة الأسبوع:</b> ثلاث مراحل نفسها لكل اللاعبين، افز فيها كلها ومجموع أوقاتك يدخل الجدول. تبدأ بطولة جديدة كل أحد.</li>
           <li><b>بالجوال:</b> اضغط على وحدة تختارها، واضغط بالأرض تحرّكها. اسحب بإصبع تحرّك الخريطة، وبإصبعين تكبّر وتصغّر. اضغط مطوّل واسحب تختار مجموعة، وضغطتين على وحدة تختار كل اللي من نوعها بالشاشة.</li>
           <li><b>بالكمبيوتر:</b> اسحب بالماوس تختار مجموعة، والكليك على الأرض أو كليك يمين يعطي أمر. الأسهم أو WASD تحرّك الكاميرا، والعجلة تكبّر. H يرجعك للقلعة، و P يوقّف اللعبة، و G قدرة البطل، و F يشغّل الصف. الأرقام 1 و2 و3 تختار المجموعة، ومع Ctrl أو Shift تحفظها.</li>
           <li><b>الفوز:</b> اهدم كل مباني العدو. وإذا انهدمت مبانيك كلها تخسر.</li>
@@ -533,12 +591,28 @@ h3{font:700 26px/1.2 "Reem Kufi",Tajawal,sans-serif;margin:0 0 10px;color:var(--
     </div></div>
   </div>
 
+  <div class="ov" id="ovMe" hidden>
+    <div class="card"><div class="sadu"></div><div class="in">
+      <h2>رايتك وبطلك</h2>
+      <canvas id="meFlag" width="260" height="170" aria-label="شكل قلعتك ورايتك"></canvas>
+      <p class="lbl">لون رايتك</p>
+      <div class="mecol" id="meCols" role="group" aria-label="لون رايتك"></div>
+      <p class="lbl">شعارك</p>
+      <div class="chips emb" id="meEmb" role="group" aria-label="شعارك"></div>
+      <p class="small">بالأونلاين، إذا صاحبك اختار نفس اللون ياخذ لون ثاني.</p>
+      <p class="lbl">بطلك</p>
+      <div class="hero" id="meHero"></div>
+      <button class="btn" id="meBack">رجوع</button>
+    </div></div>
+  </div>
+
   <div class="ov" id="ovEnd" hidden>
     <div class="card"><div class="sadu"></div><div class="in">
       <h2 id="eTitle"></h2>
       <p class="lead" id="eLead"></p>
       <div class="stats" id="eStats"></div>
       <div id="eAch" hidden></div>
+      <p id="eHero" hidden></p>
       <div id="eDaily" hidden></div>
       <div id="eChart" hidden>
         <div class="seg" role="group" aria-label="نوع الرسم"><button data-ch="a" aria-pressed="true">الجيش</button><button data-ch="w" aria-pressed="false">العمّال</button><button data-ch="g" aria-pressed="false">اللي جمعوه</button></div>
@@ -551,6 +625,7 @@ h3{font:700 26px/1.2 "Reem Kufi",Tajawal,sans-serif;margin:0 0 10px;color:var(--
         <button class="btn alt" id="bHome2">القائمة</button>
       </div>
       <button class="link" id="bReplay" hidden>شوف إعادة المعركة</button>
+      <button class="link" id="bShareRp" hidden>أرسل الإعادة لصاحبك</button>
     </div></div>
   </div>
 
@@ -584,6 +659,19 @@ h3{font:700 26px/1.2 "Reem Kufi",Tajawal,sans-serif;margin:0 0 10px;color:var(--
       <p class="lbl" style="margin-top:16px">أسرع اللاعبين اليوم</p>
       <ol class="board" id="dyBoard"><li class="muted">نجيب الجدول…</li></ol>
       <button class="link" id="dyBack">رجوع</button>
+    </div></div>
+  </div>
+
+  <div class="ov" id="ovWeek" hidden>
+    <div class="card"><div class="sadu"></div><div class="in">
+      <h2>بطولة الأسبوع</h2>
+      <p class="lead" id="wkLead"></p>
+      <div class="wks" id="wkStages"></div>
+      <p id="wkTot"></p>
+      <div class="nm2"><label for="wkName">اسمك بالجدول</label><input id="wkName" maxlength="16" autocomplete="off" placeholder="اكتب اسمك"></div>
+      <p class="lbl" style="margin-top:16px">أسرع مجموع أوقات هالأسبوع</p>
+      <ol class="board" id="wkBoard"><li class="muted">نجيب الجدول…</li></ol>
+      <button class="link" id="wkBack">رجوع</button>
     </div></div>
   </div>
 

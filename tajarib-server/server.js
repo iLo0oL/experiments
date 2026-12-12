@@ -51,6 +51,8 @@ async function migrate() {
     create index if not exists maps_top on maps(likes desc, plays desc, created_at desc);
     create index if not exists maps_new on maps(created_at desc);
     create table if not exists map_likes(map_id text not null references maps(id) on delete cascade, pid text not null, primary key(map_id, pid));
+    create table if not exists replays(id text primary key, pid text not null, data text not null, hash text not null unique, created_at bigint not null);
+    create index if not exists replays_age on replays(created_at);
   `);
 }
 async function kvGet(k) { const r = await q('select v from kv where k=$1', [k]); return r.rows[0] ? r.rows[0].v : null; }
@@ -348,6 +350,28 @@ route('POST', '/api/maps/:id/delete', async (req, b, p) => {
   const r = await q('delete from maps where id=$1 and pid=$2', [p.id, pid]);
   if (!r.rowCount) fail(404, 'not_found');
   return { ok: true };
+});
+/* ---------- إعادات حرب الرمال: اللاعب يرسل إعادة معركته، ويعطي رابطها لصاحبه. تنحذف بعد ٣٠ يوم ---------- */
+const RP_MAX = 1200000, RP_RE = /^[A-Za-z0-9_-]{40,}$/;
+route('POST', '/api/replays', async (req, b) => {
+  const pid = str(b.p, 24);
+  if (typeof b.d === 'string' && b.d.length > RP_MAX) fail(413, 'too_big');
+  const d = str(b.d, RP_MAX);
+  if (!PID_RE.test(pid) || !RP_RE.test(d)) fail(400, 'bad_replay');
+  const head = Buffer.from(d.slice(0, 8).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+  if (head[0] !== 0x1f || head[1] !== 0x8b) fail(400, 'bad_replay');
+  limit(req, 'rp-post', 12, 3600e3);
+  const h = sha(d), ex = (await q('select id from replays where hash=$1', [h])).rows[0];
+  if (ex) return { id: ex.id };
+  const id = rid(8);
+  await q('insert into replays(id, pid, data, hash, created_at) values($1,$2,$3,$4,$5)', [id, pid, d, h, now()]);
+  return { id };
+});
+route('GET', '/api/replays/:id', async (req, b, p) => {
+  if (!MAP_ID.test(p.id)) fail(400, 'bad_id'); limit(req, 'rp-get', 240, 600e3);
+  const r = (await q('select data, created_at from replays where id=$1', [p.id])).rows[0];
+  if (!r) fail(404, 'not_found');
+  return { d: r.data, at: +r.created_at };
 });
 route('GET', '/api/scores/:board', async (req, b, p, url) => {
   if (!BOARD_RE.test(p.board)) fail(400, 'bad_board'); limit(req, 'scores-get', 120, 600e3);
@@ -759,7 +783,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 async function cleanupTick() {
-  try { await q('delete from docs where last_read < $1', [now() - 400 * 864e5]); await q('delete from reminders where day < $1', [addDaysISO(todayISO(), -30)]); await q('delete from bookings where starts < $1', [now() - 400 * 864e5]); await q('delete from scores where created_at < $1', [now() - 60 * 864e5]); await q('delete from maps where likes=0 and plays<3 and created_at < $1', [now() - 365 * 864e5]); } catch (e) { console.error('cleanup', e.message); }
+  try { await q('delete from docs where last_read < $1', [now() - 400 * 864e5]); await q('delete from reminders where day < $1', [addDaysISO(todayISO(), -30)]); await q('delete from bookings where starts < $1', [now() - 400 * 864e5]); await q('delete from scores where created_at < $1', [now() - 60 * 864e5]); await q('delete from maps where likes=0 and plays<3 and created_at < $1', [now() - 365 * 864e5]); await q('delete from replays where created_at < $1', [now() - 30 * 864e5]); } catch (e) { console.error('cleanup', e.message); }
 }
 process.on('unhandledRejection', e => console.error('unhandled', e));
 async function start() {
