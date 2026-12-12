@@ -47,6 +47,10 @@ async function migrate() {
     create table if not exists doc_snaps(doc_id text not null references docs(id) on delete cascade, tag text not null, rev int not null, people int not null default 0, body jsonb not null, created_at bigint not null, primary key(doc_id, tag));
     create table if not exists scores(board text not null, pid text not null, name text not null, val int not null, created_at bigint not null, primary key(board, pid));
     create index if not exists scores_rank on scores(board, val, created_at);
+    create table if not exists maps(id text primary key, name text not null, by_name text not null default '', pid text not null, data text not null, hash text not null unique, w int not null, sym int not null, th int not null, plays int not null default 0, likes int not null default 0, created_at bigint not null);
+    create index if not exists maps_top on maps(likes desc, plays desc, created_at desc);
+    create index if not exists maps_new on maps(created_at desc);
+    create table if not exists map_likes(map_id text not null references maps(id) on delete cascade, pid text not null, primary key(map_id, pid));
   `);
 }
 async function kvGet(k) { const r = await q('select v from kv where k=$1', [k]); return r.rows[0] ? r.rows[0].v : null; }
@@ -282,13 +286,69 @@ function birthNews(docId, body, born) {
   }, 20000);
   bornQ.set(docId, q0);
 }
-/* ---------- جداول النتائج (تحدي حرب الرمال اليومي): أقل وقت يفوز ---------- */
+/* ---------- جداول النتائج (حرب الرمال): أقل وقت يفوز، والجداول اللي تنتهي بـ -hi أعلى رقم يفوز (الصمود) ---------- */
 const BOARD_RE = /^[a-z0-9-]{3,40}$/, PID_RE = /^[a-z0-9]{6,24}$/;
+const isHi = board => board.endsWith('-hi');
 async function boardOut(board, pid) {
-  const top = (await q('select pid, name, val from scores where board=$1 order by val, created_at limit 10', [board])).rows.map(r => ({ name: r.name, v: r.val, me: r.pid === pid }));
-  let me = null; if (pid) { const r = (await q('select val from scores where board=$1 and pid=$2', [board, pid])).rows[0]; if (r) me = { v: r.val, rank: +(await q('select count(*)::int + 1 as n from scores where board=$1 and val<$2', [board, r.val])).rows[0].n }; }
+  const hi = isHi(board);
+  const top = (await q(`select pid, name, val from scores where board=$1 order by val ${hi ? 'desc' : 'asc'}, created_at limit 10`, [board])).rows.map(r => ({ name: r.name, v: r.val, me: r.pid === pid }));
+  let me = null; if (pid) { const r = (await q('select val from scores where board=$1 and pid=$2', [board, pid])).rows[0]; if (r) me = { v: r.val, rank: +(await q(`select count(*)::int + 1 as n from scores where board=$1 and val${hi ? '>' : '<'}$2`, [board, r.val])).rows[0].n }; }
   return { top, me };
 }
+/* ---------- معرض خرايط حرب الرمال: اللاعبين ينشرون خرايطهم، والباقين يلعبونها ويعطونها قلب ---------- */
+const MAP_RE = /^[A-Za-z0-9_-]{16,20000}$/, MAP_ID = /^[A-Za-z0-9]{8}$/;
+function mapMeta(d) {
+  const u = Buffer.from(d.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+  if (u.length < 5 || u[0] !== 1 || ![52, 64, 88].includes(u[1]) || ![2, 4].includes(u[2]) || u[3] > 3) return null;
+  return { w: u[1], sym: u[2], th: u[3] };
+}
+const mapOut = (r, pid, liked) => ({ id: r.id, name: r.name, by: r.by_name, d: r.data, w: r.w, sym: r.sym, th: r.th, plays: r.plays, likes: r.likes, at: +r.created_at, mine: !!pid && r.pid === pid, liked: !!liked });
+const cleanTxt = (x, n) => str(x, n).replace(/[\u0000-\u001f]/g, '').trim();
+route('GET', '/api/maps', async (req, b, p, url) => {
+  limit(req, 'maps-get', 120, 600e3);
+  const sort = url.searchParams.get('sort') === 'new' ? 'created_at desc' : 'likes desc, plays desc, created_at desc';
+  const pid = str(url.searchParams.get('p'), 24), P = PID_RE.test(pid) ? pid : null;
+  const rows = (await q(`select * from maps order by ${sort} limit 24`)).rows;
+  let liked = new Set();
+  if (P && rows.length) liked = new Set((await q('select map_id from map_likes where pid=$1 and map_id = any($2)', [P, rows.map(r => r.id)])).rows.map(r => r.map_id));
+  return { maps: rows.map(r => mapOut(r, P, liked.has(r.id))) };
+});
+route('POST', '/api/maps', async (req, b) => {
+  const pid = str(b.p, 24), name = cleanTxt(b.name, 30), by = cleanTxt(b.by, 16), d = str(b.d, 20000);
+  if (!PID_RE.test(pid) || !name || !MAP_RE.test(d)) fail(400, 'bad_map');
+  const m = mapMeta(d); if (!m) fail(400, 'bad_map');
+  limit(req, 'maps-post', 8, 3600e3);
+  const h = sha(d), ex = (await q('select id from maps where hash=$1', [h])).rows[0];
+  if (ex) return { id: ex.id, dup: true };
+  const id = rid(8);
+  await q('insert into maps(id, name, by_name, pid, data, hash, w, sym, th, created_at) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [id, name, by, pid, d, h, m.w, m.sym, m.th, now()]);
+  return { id };
+});
+route('POST', '/api/maps/:id/like', async (req, b, p) => {
+  if (!MAP_ID.test(p.id)) fail(400, 'bad_id');
+  const pid = str(b.p, 24); if (!PID_RE.test(pid)) fail(400, 'bad_pid');
+  limit(req, 'maps-like', 120, 3600e3);
+  if (!(await q('select 1 from maps where id=$1', [p.id])).rows[0]) fail(404, 'not_found');
+  const del = await q('delete from map_likes where map_id=$1 and pid=$2', [p.id, pid]);
+  if (!del.rowCount) await q('insert into map_likes(map_id, pid) values($1,$2) on conflict do nothing', [p.id, pid]);
+  const r = (await q('update maps set likes=(select count(*) from map_likes where map_id=$1) where id=$1 returning likes', [p.id])).rows[0];
+  return { likes: r.likes, liked: !del.rowCount };
+});
+route('POST', '/api/maps/:id/play', async (req, b, p) => {
+  if (!MAP_ID.test(p.id)) fail(400, 'bad_id');
+  limit(req, 'maps-play', 60, 3600e3);
+  const r = (await q('update maps set plays=plays+1 where id=$1 returning plays', [p.id])).rows[0];
+  if (!r) fail(404, 'not_found');
+  return { plays: r.plays };
+});
+route('POST', '/api/maps/:id/delete', async (req, b, p) => {
+  if (!MAP_ID.test(p.id)) fail(400, 'bad_id');
+  const pid = str(b.p, 24); if (!PID_RE.test(pid)) fail(400, 'bad_pid');
+  limit(req, 'maps-del', 30, 3600e3);
+  const r = await q('delete from maps where id=$1 and pid=$2', [p.id, pid]);
+  if (!r.rowCount) fail(404, 'not_found');
+  return { ok: true };
+});
 route('GET', '/api/scores/:board', async (req, b, p, url) => {
   if (!BOARD_RE.test(p.board)) fail(400, 'bad_board'); limit(req, 'scores-get', 120, 600e3);
   const pid = str(url.searchParams.get('p'), 24); return boardOut(p.board, PID_RE.test(pid) ? pid : null);
@@ -298,7 +358,8 @@ route('POST', '/api/scores/:board', async (req, b, p) => {
   const pid = str(b.p, 24), name = str(b.name, 16).replace(/[\u0000-\u001f]/g, '').trim(), v = int(b.v);
   if (!PID_RE.test(pid) || !name || v == null || v < 10 || v > 86400) fail(400, 'bad_score');
   limit(req, 'scores-post', 30, 3600e3);
-  await q('insert into scores(board, pid, name, val, created_at) values($1,$2,$3,$4,$5) on conflict(board, pid) do update set name=excluded.name, val=least(scores.val, excluded.val), created_at=case when excluded.val < scores.val then excluded.created_at else scores.created_at end', [p.board, pid, name, v, now()]);
+  const hi = isHi(p.board);
+  await q(`insert into scores(board, pid, name, val, created_at) values($1,$2,$3,$4,$5) on conflict(board, pid) do update set name=excluded.name, val=${hi ? 'greatest' : 'least'}(scores.val, excluded.val), created_at=case when excluded.val ${hi ? '>' : '<'} scores.val then excluded.created_at else scores.created_at end`, [p.board, pid, name, v, now()]);
   return boardOut(p.board, pid);
 });
 
@@ -698,7 +759,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 async function cleanupTick() {
-  try { await q('delete from docs where last_read < $1', [now() - 400 * 864e5]); await q('delete from reminders where day < $1', [addDaysISO(todayISO(), -30)]); await q('delete from bookings where starts < $1', [now() - 400 * 864e5]); await q('delete from scores where created_at < $1', [now() - 60 * 864e5]); } catch (e) { console.error('cleanup', e.message); }
+  try { await q('delete from docs where last_read < $1', [now() - 400 * 864e5]); await q('delete from reminders where day < $1', [addDaysISO(todayISO(), -30)]); await q('delete from bookings where starts < $1', [now() - 400 * 864e5]); await q('delete from scores where created_at < $1', [now() - 60 * 864e5]); await q('delete from maps where likes=0 and plays<3 and created_at < $1', [now() - 365 * 864e5]); } catch (e) { console.error('cleanup', e.message); }
 }
 process.on('unhandledRejection', e => console.error('unhandled', e));
 async function start() {
