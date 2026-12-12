@@ -14,8 +14,8 @@
    Art.canvas(name, frame, {slot, scale, flip, outline}) → a new <canvas> (for DOM: icons, portraits)
    Art.url(name, frame, opts) → cached data URL of the same
 */
-const SRD = (globalThis.SRD = globalThis.SRD || {});
 (() => {
+const SRD = (globalThis.SRD = globalThis.SRD || {});
 const PAL = {
   k: '#181425', n: '#262b44', d: '#3a4466', s: '#5a6988', g: '#8b9bb4', l: '#c0cbdc', w: '#ffffff',
   r: '#e43b44', R: '#a22633', h: '#ff0044', o: '#f77622', O: '#be4a2f', a: '#feae34', y: '#fee761',
