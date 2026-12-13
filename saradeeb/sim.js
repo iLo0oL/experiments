@@ -797,7 +797,7 @@ function hostPhase(dt) {
       sim.left = H.queue.length - sim.q + countActive();
       if (sim.left === 0) {
         let g = 0;
-        for (let i = sim.drops.length - 1; i >= 0; i--) if (sim.drops[i].kind !== 'heart') { g += sim.drops[i].v; sim.drops.splice(i, 1); }
+        for (const d of sim.drops) if (d.kind !== 'heart') g += d.v;      /* الذهب اللي على الأرض يطير للفريق (onPhase يشيله ويطلع المؤثر) */
         sim.teamGold += g;
         enter('clear', R.clear);
         break;
