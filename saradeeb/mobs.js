@@ -195,8 +195,10 @@ const AI = {
     }
     if (m.cd <= 0 && los && d <= a.range && can) { startAttack(hx, m, t, a, m.dmg); return; }
     const s = spd(m);
-    if (d < kmin) moveDir(hx, m, Math.atan2(-dy, -dx) + m.strafe * 0.5, s * dt);
-    else if (d > kmax || !los) steer(hx, m, t, dt, s);
+    /* بدون خط رمي يقرّب لين يشوف الهدف، حتى لو صار أقرب من مسافته المفضلة (وإلا يعلق يروح ويجي ورا الجدار) */
+    if (!los) steer(hx, m, t, dt, s);
+    else if (d < kmin) moveDir(hx, m, Math.atan2(-dy, -dx) + m.strafe * 0.5, s * dt);
+    else if (d > kmax) steer(hx, m, t, dt, s);
     else moveDir(hx, m, Math.atan2(dy, dx) + m.strafe * 1.57, s * 0.4 * dt);
   },
   bat(hx, m, dt, t, can) {
