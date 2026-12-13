@@ -301,6 +301,14 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 #banner.floor{border-color:var(--x)}
 #banner.floor b{color:var(--x);text-shadow:0 4px 0 var(--O)}
 @keyframes banin{0%{opacity:0;clip-path:inset(50% 0)}8%{opacity:1;clip-path:inset(0)}85%{opacity:1;clip-path:inset(0)}100%{opacity:0;clip-path:inset(50% 0)}}
+@media (min-width:700px){
+  #banner{margin-inline:auto;width:60vw;border-inline:4px solid var(--gold)}
+}
+@media (max-height:520px){
+  #banner{padding:4px 16px 7px}
+  #banner b{font-size:40px;padding-bottom:2px}
+  #banner span{font-size:14px}
+}
 
 #toasts{position:absolute;z-index:10;top:max(10px,var(--st));left:50%;transform:translateX(-50%);display:grid;gap:6px;justify-items:center;width:min(92vw,430px);pointer-events:none}
 #ui[data-screen=game] #toasts{top:calc(max(6px,var(--st)) + 92px)}
@@ -362,6 +370,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
   .shf{display:grid;grid-template-columns:1.25fr 1fr;gap:10px;align-items:center}
 }
 @media (max-height:520px){
+  #shop{padding-block:max(4px,var(--st)) max(4px,var(--sb))}
   .shp{gap:6px;padding:8px 12px 6px}
   .shh h2{font-size:28px}
   .card{padding:7px 8px 6px;gap:3px}
@@ -652,6 +661,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 
 <script src="data.js"></script>
 <script src="world.js"></script>
+<script src="mobs.js"></script>
 <script src="sim.js"></script>
 <script src="session.js"></script>
 <script src="net.js"></script>
