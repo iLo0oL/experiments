@@ -1,0 +1,220 @@
+'use strict';
+/* سراديب: جداول المحتوى. كل الأرقام هنا، والمحاكاة (sim.js / mobs.js) تقراها بس.
+   النصوص اللي يشوفها اللاعب عربي بلهجة سعودية وقصيرة. */
+(() => {
+const SRD = (globalThis.SRD = globalThis.SRD || {});
+
+const VER = 'srd1-3';
+
+/* ------------------------------------------------------------------ الأبطال */
+const heroIds = ['knight', 'archer', 'mage', 'healer'];
+const heroes = {
+  knight: {
+    name: 'الفارس', blurb: 'سيف ودرع، يدخل وسط المعمعة وما يهاب', sprite: 'knight', hp: 140, speed: 72,
+    atk: { kind: 'arc', dmg: 30, cd: 0.42, range: 32, arc: 110, kb: 80 },
+    sp: { name: 'هجمة', desc: 'اندفاع يخترق الوحوش وما ينضرب وهو يندفع', cd: 4.5, dist: 80, dmg: 45, dur: 0.18, w: 11 },
+    armor: 0.7, /* ضرر arc/circle × 0.7 */
+    bars: { hp: 5, dmg: 4, range: 1 }
+  },
+  archer: {
+    name: 'الرامي', blurb: 'سهامه سريعة ويصيد من بعيد', sprite: 'archer', hp: 90, speed: 72,
+    atk: { kind: 'proj', proj: 'arrow', dmg: 16, speed: 250, cd: 0.34, range: 190, r: 3 },
+    sp: { name: 'وابل', desc: 'مروحة من ٧ سهام تخترق', cd: 7, count: 7, dmg: 14, pierce: 1, spread: 0.84 },
+    bars: { hp: 2, dmg: 3, range: 5 }
+  },
+  mage: {
+    name: 'الساحر', blurb: 'كرات نار تنفجر على الزحمة', sprite: 'mage', hp: 80, speed: 72,
+    atk: { kind: 'proj', proj: 'fireball', dmg: 24, speed: 170, cd: 0.62, range: 170, r: 4, splash: 22, splashMul: 0.6 },
+    sp: { name: 'نيزك', desc: 'نيزك ينزل وين ما تأشّر ويمسح اللي تحته', cd: 9, delay: 0.6, r: 42, dmg: 95, range: 140 },
+    bars: { hp: 1, dmg: 5, range: 4 }
+  },
+  healer: {
+    name: 'الحكيم', blurb: 'يعالج الربع وشعاعه يلحق الوحوش', sprite: 'healer', hp: 100, speed: 72,
+    atk: { kind: 'proj', proj: 'bolt', dmg: 12, speed: 210, cd: 0.30, range: 180, r: 3, homing: 2.4 },
+    sp: { name: 'واحة', desc: 'هالة تعالجك أنت وربعك وتحرق الوحوش', cd: 12, dur: 5, r: 46, heal: 6, selfHeal: 3, dmg: 6, tick: 0.5, revive: 1.2 },
+    bars: { hp: 3, dmg: 2, range: 4 }
+  }
+};
+
+/* ------------------------------------------------------------------ الوحوش
+   attack.kind واحد من البدائيات الأربع: arc | circle | line | proj.
+   trig = المسافة اللي يبدأ عندها التجهيز، cd = الراحة بين الهجمات. */
+const monsters = {
+  scarab: { name: 'خنفس', sprite: 'scarab', r: 5, hp: 18, speed: 64, dmg: 6, gold: 1, cost: 1, minWave: 1, ai: 'melee',
+    attack: { kind: 'arc', windup: 0.4, range: 17, half: 0.95, trig: 13, cd: 0.9 } },
+  skel: { name: 'هيكل', sprite: 'skel', r: 6, hp: 42, speed: 44, dmg: 10, gold: 2.5, cost: 2.5, minWave: 2, ai: 'melee',
+    attack: { kind: 'arc', windup: 0.45, range: 22, half: 0.9, trig: 17, cd: 1.1 } },
+  bonebow: { name: 'رامي العظام', sprite: 'bonebow', r: 6, hp: 30, speed: 40, dmg: 9, gold: 3, cost: 3, minWave: 3, ai: 'ranged',
+    attack: { kind: 'proj', windup: 0.5, proj: 'bone', speed: 120, r: 3, life: 1.8, range: 150, keepMin: 60, keepMax: 90, cd: 2.2 } },
+  bat: { name: 'خفّاش', sprite: 'bat', r: 5, hp: 14, speed: 82, dmg: 5, gold: 1.5, cost: 1.5, minWave: 4, ai: 'bat', fly: true,
+    attack: { kind: 'line', windup: 0.45, len: 80, w: 10, dur: 0.3, trig: 55, cd: 1.6 } },
+  mummy: { name: 'مومياء', sprite: 'mummy', r: 8, hp: 115, speed: 26, dmg: 18, gold: 6, cost: 6, minWave: 7, ai: 'melee',
+    attack: { kind: 'circle', windup: 0.7, r: 26, trig: 17, cd: 1.5 } },
+  scorp: { name: 'عقرب', sprite: 'scorp', r: 7, hp: 55, speed: 48, dmg: 13, gold: 4, cost: 4, minWave: 6, ai: 'charge',
+    attack: { kind: 'line', windup: 0.6, len: 140, w: 13, dur: 0.35, trig: 105, cd: 2.6 } },
+  wisp: { name: 'شعلة جنّي', sprite: 'wisp', r: 5, hp: 34, speed: 36, dmg: 9, gold: 4, cost: 4, minWave: 9, ai: 'ranged', fly: true,
+    attack: { kind: 'proj', windup: 0.6, proj: 'curse', speed: 100, r: 3, life: 1.9, range: 130, keepMin: 55, keepMax: 95, cd: 2.8,
+      n: 3, spread: 0.32, blink: 40, blinkCd: 4, blinkMax: 100 } },
+  bomber: { name: 'أبو فتيل', sprite: 'bomber', r: 5, hp: 24, speed: 74, dmg: 28, gold: 3, cost: 3, minWave: 8, ai: 'bomber',
+    attack: { kind: 'circle', windup: 1.0, r: 30, trig: 19, cd: 9, mobDmg: 40 } },
+  blob: { name: 'كثيب', sprite: 'blob', r: 8, hp: 60, speed: 30, dmg: 9, gold: 5, cost: 5, minWave: 11, ai: 'melee',
+    split: { type: 'blobling', n: 2 },
+    attack: { kind: 'arc', windup: 0.5, range: 23, half: 1.1, trig: 18, cd: 1.2 } },
+  blobling: { name: 'كثيّب', sprite: 'blobling', r: 5, hp: 18, speed: 48, dmg: 5, gold: 0, cost: 0, minWave: 99, ai: 'melee',
+    attack: { kind: 'arc', windup: 0.4, range: 16, half: 1.0, trig: 12, cd: 0.9 } },
+  shaman: { name: 'كاهن', sprite: 'shaman', r: 6, hp: 46, speed: 34, dmg: 0, gold: 6, cost: 6, minWave: 12, ai: 'shaman',
+    attack: { kind: 'circle', windup: 0.8, r: 50, keepMin: 60, keepMax: 100, cd: 4, heal: 0.25, haste: 1.35, hasteDur: 3 } },
+  pot: { name: 'جرّة', sprite: 'pot', r: 6, hp: 1, speed: 0, dmg: 0, gold: 0, cost: 0, minWave: 99, ai: 'none' },
+
+  /* الزعماء: attack = ضربة الجسم القريبة، script.moves = حركات بتوقيت، script.once = عتبات صحة تنحفظ كبتات في flags */
+  scorpking: { name: 'ملك العقارب', sprite: 'scorpking', r: 13, hp: 900, speed: 38, dmg: 20, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true,
+    attack: { kind: 'arc', windup: 0.6, range: 42, half: 1.05, trig: 34, cd: 1.5 },
+    script: {
+      moves: [
+        { k: 'charge', cd: 7, first: 4, windup: 0.8, len: 180, w: 22, dur: 0.45, dmg: 24, min: 45 },
+        { k: 'ring', cd: 8, first: 6, windup: 0.7, n: 12, speed: 88, dmg: 12, proj: 'poison', r: 4, life: 3.4 }
+      ],
+      once: [
+        { at: 0.6, k: 'summon', type: 'scarab', count: 3, perN: 2 },
+        { at: 0.3, k: 'summon', type: 'scarab', count: 4, perN: 2 }
+      ]
+    } },
+  pharaoh: { name: 'الفرعون', sprite: 'pharaoh', r: 12, hp: 1800, speed: 30, dmg: 22, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true,
+    attack: { kind: 'arc', windup: 0.6, range: 40, half: 1.0, trig: 32, cd: 1.8 },
+    script: {
+      moves: [
+        { k: 'slams', cd: 3.6, first: 2.5, windup: 0.9, r: 26, dmg: 22 },
+        { k: 'stream', cd: 11, first: 6, windup: 0.7, dur: 3.6, every: 0.32, arms: 4, rot: 0.24, speed: 84, dmg: 10, proj: 'curse', r: 4, life: 3.6 },
+        { k: 'summon', cd: 15, first: 9, type: 'skel', count: 1, perN: 1, max: 6 }
+      ],
+      once: [{ at: 0.3, k: 'enrage', speed: 1.4, cd: 0.7 }]
+    } },
+  ifrit: { name: 'العفريت', sprite: 'ifrit', r: 12, hp: 2800, speed: 44, dmg: 24, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true,
+    attack: { kind: 'arc', windup: 0.55, range: 40, half: 1.1, trig: 32, cd: 1.6 },
+    script: {
+      moves: [
+        { k: 'tele', cd: 6.5, first: 4, min: 70, max: 120 },
+        { k: 'ring', cd: 6.5, first: 5, windup: 0.7, n: 14, speed: 98, dmg: 14, proj: 'fire', r: 4, life: 3.2 },
+        { k: 'pools', cd: 5.5, first: 3, windup: 0.9, r: 24, dur: 6, dmg: 7, tick: 0.5 },
+        { k: 'triple', cd: 2.8, first: 2, windup: 0.5, n: 3, spread: 0.21, speed: 128, dmg: 15, proj: 'fire', r: 4, life: 2.4, range: 220 }
+      ],
+      once: [{ at: 0.35, k: 'enrage', speed: 1.25, cd: 0.75 }]
+    } },
+  golem: { name: 'حارس السراديب', sprite: 'golem', r: 15, hp: 4200, speed: 26, dmg: 28, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true,
+    attack: { kind: 'circle', windup: 0.7, r: 36, trig: 26, cd: 2.0 },
+    script: {
+      moves: [
+        { k: 'ring', cd: 5.5, first: 4, windup: 0.8, n: 20, gaps: 2, gapW: 3, speed: 70, dmg: 16, proj: 'rock', r: 4, life: 4.2 },
+        { k: 'slams', cd: 4.2, first: 2.5, windup: 0.9, r: 22, dmg: 24, extra: 2 },
+        { k: 'charge', cd: 8.5, first: 7, windup: 1.0, len: 200, w: 30, dur: 0.5, dmg: 30, min: 50 }
+      ],
+      once: [
+        { at: 0.7, k: 'summon', type: 'skel', count: 2, perN: 1, also: 'scorp' },
+        { at: 0.4, k: 'summon', type: 'mummy', count: 1, perN: 1, also: 'bomber' }
+      ]
+    } }
+};
+const bossIds = ['scorpking', 'pharaoh', 'ifrit', 'golem'];
+/* ترتيب ثابت للأنواع: رقم النوع في الرسائل = موقعه هنا. لا تغيّر الترتيب بدون تغيير VER */
+const monsterIds = ['scarab', 'skel', 'bonebow', 'bat', 'mummy', 'scorp', 'wisp', 'bomber', 'blob', 'blobling', 'shaman', 'pot',
+  'scorpking', 'pharaoh', 'ifrit', 'golem'];
+const projKinds = ['arrow', 'fireball', 'bolt', 'bone', 'poison', 'fire', 'rock', 'curse'];
+const hazardKinds = ['fire', 'poison', 'oasis'];
+const dropKinds = ['coin', 'gem', 'heart'];
+
+/* ------------------------------------------------------------------ التطويرات */
+const upgradeIds = ['dmg', 'haste', 'heart', 'swift', 'crit', 'leech', 'multi', 'pierce', 'thorns', 'cdr', 'luck', 'regen',
+  'chain', 'burn', 'frost', 'boom', 'soul'];
+const PRICE = { common: 25, rare: 55, epic: 110 };
+const up = (name, val, desc, extra) => Object.assign({ name, icon: '', base: PRICE, val, desc }, extra || {});
+const upgrades = {
+  dmg: up('قوة الضربة', { common: 12, rare: 20, epic: 32 }, v => `ضربتك أقوى ${v}%`),
+  haste: up('يد سريعة', { common: 10, rare: 16, epic: 26 }, v => `تضرب أسرع ${v}%`, { cap: 100 }),
+  heart: up('قلب أكبر', { common: 20, rare: 35, epic: 60 }, v => `صحتك القصوى +${v} وتتعالج بقدرها`),
+  swift: up('خفّة', { common: 6, rare: 10, epic: 16 }, v => `تمشي أسرع ${v}%`, { cap: 60 }),
+  crit: up('ضربة قاضية', { common: 6, rare: 10, epic: 16 }, v => `فرصة ${v}% إن ضربتك تصير دبل`, { cap: 60 }),
+  leech: up('مصّاص', { common: 3, rare: 5, epic: 8 }, v => `ترجّع ${v}% من ضربتك صحة`),
+  multi: up('سهم زايد', { rare: 1, epic: 2 }, (v, hero) => hero === 'knight'
+    ? `سيفك أوسع ${v * 25}° وكل ضربة تتكرر ب${v > 1 ? 'ثلاث أرباع' : 'نص'} الضرر`
+    : hero === 'mage' ? (v > 1 ? 'كرتين نار زايدة بنص الضرر' : 'كرة نار زايدة بنص الضرر')
+    : hero === 'healer' ? (v > 1 ? 'شعاعين زايدين بنص الضرر' : 'شعاع زايد بنص الضرر')
+    : (v > 1 ? 'سهمين زايدين بنص الضرر' : 'سهم زايد بنص الضرر'), { cap: 3 }),
+  pierce: up('اختراق', { common: 1, rare: 2, epic: 3 }, (v, hero) => hero === 'knight' ? `سيفك أطول +${v * 5}`
+    : hero === 'mage' ? `انفجار كرتك أوسع ${v * 30}%`
+    : hero === 'healer' ? (v > 1 ? `شعاعك يلحق ${v} وحوش زيادة` : 'شعاعك يلحق وحش ثاني بعد الأول')
+    : (v > 1 ? `سهمك يخترق ${v} وحوش زيادة` : 'سهمك يخترق وحش زيادة')),
+  thorns: up('درع الشوك', { common: 3, rare: 5, epic: 8 }, v => `اللي يضربك من قريب ياخذ ${v}× ضربتك`),
+  cdr: up('قدرة أسرع', { common: 8, rare: 13, epic: 20 }, v => `قدرتك الخاصة ترجع أسرع ${v}%`, { cap: 40 }),
+  luck: up('حظ', { common: 10, rare: 16, epic: 25 }, v => `ذهبك +${v}% وتلقط من أبعد`, { cap: 60 }),
+  regen: up('تجدّد', { common: 0.6, rare: 1, epic: 1.6 }, v => `صحتك تزيد ${v} كل ثانية`),
+  chain: up('صاعقة', { common: 12, rare: 20, epic: 30 }, v => `فرصة ${v}% إن ضربتك تنط على وحشين جنبه`, { cap: 100 }),
+  burn: up('نار', { common: 40, rare: 65, epic: 100 }, v => `ضربتك تحرق الوحش ${v}% زيادة على ثانيتين`),
+  frost: up('صقيع', { common: 30, rare: 50, epic: 80 }, v => `فرصة ${v}% تبطّي الوحش ثانية ونص`, { cap: 100 }),
+  boom: up('انفجار', { common: 40, rare: 70, epic: 110 }, v => `اللي تقتله ينفجر على اللي حوله ب${v}% من ضربتك`),
+  soul: up('روح ثانية', { epic: 1 }, () => 'مرة كل موجة: إذا طحت تقوم بنص صحتك', { once: true })
+};
+for (const id of upgradeIds) {
+  const u = upgrades[id], f = u.desc;
+  u.icon = 'ic_' + id;
+  /* desc(rarity, hero?) — البطل اختياري؛ إذا ما انعطى ناخذ Data.ctxHero (المحاكاة تحطه ببطل اللاعب المحلي) */
+  u.desc = (rarity, hero) => {
+    const v = u.val[rarity] !== undefined ? u.val[rarity] : u.val[Object.keys(u.val)[0]];
+    return f(v, hero || SRD.Data.ctxHero || 'archer');
+  };
+}
+
+const themes = [
+  { id: 'ruins', name: 'أطلال الرمل' }, { id: 'tomb', name: 'المقبرة' },
+  { id: 'lava', name: 'مغارة النار' }, { id: 'crystal', name: 'كهف البلّور' }
+];
+const emotes = ['تعال!', 'شكراً', 'يلا', 'انتبه'];
+
+/* ------------------------------------------------------------------ القواعد (أرقام اللعب العامة) */
+const rules = {
+  INTERP: 0.30, HERO_R: 5, MAX_ACTIVE: 40,
+  intro: 2.5, clear: 1.5, descend: 1.5, shop: 25, shopCap: 8, overHold: 1.0,
+  budget: (w, n) => (10 + 6 * w + 0.4 * w * w) * (0.55 + 0.45 * n),
+  window: w => Math.max(18, Math.min(45, 15 + 1.5 * w)),
+  groupEvery: 2.5, spawnTele: 0.7, spawnFar: 110,
+  hpWave: 0.07, dmgWave: 0.03, hpPerN: 0.2, lateFrom: 20, late: 0.12,
+  bossHpPow: 0.9, bossCycleHp: 3, bossCycleDmg: 0.5,
+  eliteFrom: 6, eliteHp: 2.6, eliteDmg: 1.3, eliteGold: 2, eliteCost: 2.2,
+  income: w => 30 + 8 * w, bossPile: 2, heart: 20, heartChance: 0.045, potHeart: 0.1, potGold: d => 2 + d,
+  catchUp: w => (w - 1) * (30 + 4 * w),
+  rarity: { common: 62, rare: 28, epic: 10 },
+  priceStep: 0.12, potion: 20, potionStep: 10, potionHeal: 0.5, reroll: 10, rerollStep: 5,
+  invuln: 0.35, reviveR: 22, reviveT: 2.5, reviveHp: 0.4, reviveProtect: 1.5, clearHp: 0.5, soulHp: 0.5,
+  crawl: 20, afk: 20, spikes: 8, pickR: 15, joinProtect: 20, leechCap: 0.05
+};
+
+/* ------------------------------------------------------------------ جمل البانر والتوست (main.js) */
+const str = {
+  wave: 'الموجة {n}', waveSub: 'استعد!', boss: 'زعيم!', bossSub: '{name}',
+  clear: 'خلّصتوا الموجة {n}', clearSolo: 'خلّصت الموجة {n}', shop: 'السوق', shopSub: 'اشترِ وتجهّز',
+  shopHint: 'اختر تطويرة وبعدين اضغط جاهز', shopWait: 'ننتظر الباقين…',
+  descend: 'ننزل تحت…', floor: 'الطابق {n}', over: 'طاحوا الكل', overSolo: 'طحت!',
+  down: 'طحت! استنى أحد يقوّمك', downSolo: 'طحت!', revived: 'قمت! كمّل', soul: 'روح ثانية! قمت من جديد',
+  mateDown: '{name} طاح، قوّمه!', mateUp: '{name} قام',
+  joined: '{name} دخل معكم', left: '{name} طلع', back: '{name} رجع',
+  hostMe: 'صرت أنت صاحب الغرفة', hostOther: '{name} صار صاحب الغرفة',
+  reconnecting: 'النت ضعيف، نحاول نرجّعك…', reconnected: 'رجعنا!', lag: 'الاتصال بطيء شوي',
+  offlineSolo: 'ما فيه نت، خلّنا نلعب لحالك', notfound: 'ما لقينا الغرفة', full: 'الغرفة مليانة',
+  ver: 'حدّث الصفحة، فيه نسخة جديدة', timeout: 'ما قدرنا نتصل، جرّب مرة ثانية',
+  afk: 'وينك؟ حرّك عشان تكمّل', afkKick: 'طلّعناك عشانك مو موجود', catchUp: 'عطيناك {n} ذهب تلحق فيها الربع',
+  restored: 'رجّعنا لك تطويراتك', seen: 'وحش جديد: {name}', bossPhase: '{name} عصّب!', bossDead: 'طاح {name}!',
+  specialReady: '{name} جاهزة', needGold: 'ذهبك ما يكفي', lobbyWait: 'ننتظر صاحب الغرفة يبدأ', best: 'رقم جديد!',
+  copied: 'انسخ الكود', shareText: 'تعال العب معي سراديب! الكود {code}'
+};
+/* Data.say('wave', {n: 3}) → 'الموجة 3' */
+function say(key, vars) {
+  let s = str[key];
+  if (s === undefined) return key;
+  if (vars) for (const k in vars) s = s.split('{' + k + '}').join(String(vars[k]));
+  return s;
+}
+
+SRD.Data = {
+  VER, heroIds, heroes, monsters, monsterIds, bossIds, projKinds, hazardKinds, dropKinds,
+  upgradeIds, upgrades, themes, emotes, rules, str, say, ctxHero: null
+};
+})();
