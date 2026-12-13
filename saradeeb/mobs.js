@@ -68,17 +68,16 @@ function pathStep(hx, m, t) {
 function steer(hx, m, t, dt, speed) {
   const map = hx.sim.map;
   let dx = t.x - m.x, dy = t.y - m.y;
-  if (!m.fly) {
-    m.think -= dt;
-    if (m.think <= 0) {
-      m.think = 0.14 + (m.id % 4) * 0.01;
-      m.direct = W.walkLos(map, m.x, m.y, t.x, t.y);
-      if (!m.direct) pathStep(hx, m, t);
-    }
-    if (!m.direct) {
-      dx = m.gx - m.x; dy = m.gy - m.y;
-      if (dx * dx + dy * dy < 9) { pathStep(hx, m, t); dx = m.gx - m.x; dy = m.gy - m.y; }
-    }
+  /* الطيّار يطير مباشرة إلا إذا قدامه جدار، وقتها يمشي على حقل المسافات مثل الباقين */
+  m.think -= dt;
+  if (m.think <= 0) {
+    m.think = 0.14 + (m.id % 4) * 0.01;
+    m.direct = m.fly ? W.rayT(map, m.x, m.y, t.x, t.y, 2) > 1 : W.walkLos(map, m.x, m.y, t.x, t.y);
+    if (!m.direct) pathStep(hx, m, t);
+  }
+  if (!m.direct) {
+    dx = m.gx - m.x; dy = m.gy - m.y;
+    if (dx * dx + dy * dy < 9) { pathStep(hx, m, t); dx = m.gx - m.x; dy = m.gy - m.y; }
   }
   const d = Math.sqrt(dx * dx + dy * dy);
   if (d < 0.01) return;
@@ -205,6 +204,7 @@ const AI = {
     faceTo(m, t.x);
     if (d <= a.trig && m.cd <= 0 && can && atkLine(hx, m, t, a, m.dmg, Math.min(a.len, d + 34))) return;
     const T = hx.sim.T;
+    if (W.rayT(hx.sim.map, m.x, m.y, t.x, t.y, 2) <= 1) { steer(hx, m, t, dt, spd(m)); return; }   /* وراه جدار: يلف حوله */
     let ang = Math.atan2(dy, dx) + Math.sin(T * 2.7 + m.id * 1.7) * 0.9;
     if (m.cd > 0 && d < 46) ang += m.strafe * 2.0; /* يحوم بعد الانقضاض */
     moveDir(hx, m, ang, spd(m) * dt);
