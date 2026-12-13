@@ -63,7 +63,7 @@ ul,ol{list-style:none}
 .btn[disabled],.btn.off{opacity:.5}
 .btn .num{font-weight:800}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.row3{display:grid;grid-template-columns:auto auto auto;gap:6px}
 .ic{display:block;flex:none}
 .shake{animation:shake .3s steps(6) 1}
 @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
@@ -94,9 +94,9 @@ ul,ol{list-style:none}
 .sb{display:flex;align-items:flex-end;justify-content:center;width:100%;height:68px;overflow:hidden}
 .sb canvas{display:block;flex:none}
 .hn{font:800 24px/1 var(--px);padding-bottom:2px}
-.hb{display:grid;gap:3px;width:100%;padding:0 4px;margin-top:2px}
+.hb{display:grid;gap:3px;width:100%;padding:0 2px;margin-top:2px}
 .hb span{display:flex;align-items:center;gap:2px}
-.hb b{flex:none;width:25px;font:700 12px/1 var(--tx);color:var(--l);text-align:start}
+.hb b{flex:none;width:29px;font:700 12px/1 var(--tx);color:var(--l);text-align:start}
 .hb i{flex:1;height:7px;background:var(--k)}
 .hcard[aria-checked=true] .hb i{background:var(--n)}
 .hb .hp i.on{background:var(--r)}.hb .dm i.on{background:var(--o)}.hb .rg i.on{background:var(--b)}
@@ -125,7 +125,7 @@ ul,ol{list-style:none}
 }
 @media (min-width:1000px) and (min-height:650px){
   .menu{gap:44px}.mA,.mB{gap:14px}
-  .sb{height:92px}.hn{font-size:28px}.hb b{width:30px;font-size:13px}.hb i{height:8px}
+  .sb{height:92px}.hn{font-size:28px}.hb b{width:34px;font-size:13px}.hb i{height:8px}
   .hinfo{font-size:16px;min-height:74px}.pitch{font-size:17px}
   .btn.big{min-height:68px;font-size:36px}
 }
@@ -171,7 +171,7 @@ ul,ol{list-style:none}
   .lobby{gap:20px}.lA,.lB{gap:7px}
   .lobby .ttl{display:none}
   .code{font-size:60px}.codebox{padding:7px 10px 9px;gap:4px}
-  .slot{min-height:60px;padding:4px 8px}.slot .sb{height:46px;width:38px}
+  .slot{min-height:60px;padding:4px 8px}.slot .sb{height:46px;width:38px}.slot .you{top:-15px;font-size:16px;padding:0 5px 3px}
 }
 /* جوال عرضي قصير مرة (360 وأقل): نشيل الجملة التعريفية، وتحت 345 نشيل أشرطة الأبطال */
 @media (orientation:landscape) and (max-height:380px){
@@ -195,7 +195,7 @@ ul,ol{list-style:none}
   .logo{font-size:min(22vw,8vh)}
   .field{min-height:44px}.field input{height:38px}
   .code{font-size:60px}.codebox{padding:7px 10px 9px;gap:4px}
-  .slot{min-height:60px;padding:4px 8px}.slot .sb{height:46px;width:38px}
+  .slot{min-height:60px;padding:4px 8px}.slot .sb{height:46px;width:38px}.slot .you{top:-15px;font-size:16px;padding:0 5px 3px}
 }
 
 /* النتيجة */
@@ -210,7 +210,7 @@ ul,ol{list-style:none}
 .stats div{display:grid;justify-items:center;gap:2px;padding:6px 2px 7px;background:var(--k);border:2px solid var(--d)}
 .stats small{font:700 12.5px/1 var(--tx);color:var(--g)}
 .stats b{font:800 25px/1 var(--px);color:#fff;white-space:nowrap}
-.stats b.txt{font:700 14px/1.15 var(--tx);white-space:normal;text-align:center;text-wrap:balance;min-height:25px;display:flex;align-items:center;justify-content:center}
+.stats b.txt{font:700 14px/1.15 var(--tx);padding-inline:4px;white-space:normal;text-align:center;text-wrap:balance;min-height:25px;display:flex;align-items:center;justify-content:center}
 .oline{text-align:center;font:700 22px/1.1 var(--px);color:var(--x)}
 .oline b{color:var(--y);font-weight:800}
 .omates{display:grid;gap:3px}
@@ -367,7 +367,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .cn em{font:700 12px/1 var(--tx);color:var(--rc);margin-inline-start:6px;white-space:nowrap}
 .r-epic .cn em{color:#e58ab8}
 .cds{font-size:13.5px;line-height:1.35;color:var(--l)}
-.cp{flex:none;display:flex;align-items:center;gap:1px;min-height:36px;margin-top:3px;padding-inline:3px 8px;background:var(--n);border:2px solid var(--k);color:var(--y)}
+.cp{flex:none;display:flex;align-items:center;gap:3px;min-height:36px;margin-top:3px;padding-inline:3px 6px;background:var(--n);border:2px solid var(--k);color:var(--y)}
 .cp b{font-weight:800;font-size:25px;line-height:1;padding-bottom:3px}
 .card.poor .cp b{color:var(--i)}
 .card.poor .cic,.card.poor .ctx{opacity:.6}
@@ -380,10 +380,11 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .sha .btn{font-size:21px;padding-inline:4px 8px;gap:3px}
 .sha .btn .num{color:var(--y);font-size:23px}
 .sha .btn.poor .num{color:var(--i)}
-@media (max-width:350px),(orientation:landscape) and (max-width:600px){
+@media (max-width:359px),(orientation:landscape) and (max-width:600px){
   .sha{gap:5px}.sha .btn{font-size:18px;padding-inline:2px 5px}.sha .btn .num{font-size:20px}.sha .btn .ic{width:24px;height:24px}
-  .row3 .btn.sm{font-size:18px;padding-inline:3px}
 }
+@media (max-width:350px),(orientation:landscape) and (max-width:700px){.row3 .btn.sm{font-size:18px;padding-inline:3px}}
+@media (orientation:landscape) and (max-width:600px){.menu .row2 .btn{font-size:20px}}
 .shr{display:flex;align-items:center;gap:10px}
 .shr .btn{flex:1}
 #shCount{flex:none;font:700 21px/1.1 var(--px);color:var(--x);text-align:center}

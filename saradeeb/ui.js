@@ -187,7 +187,7 @@ function syncPickers() {
     if (h && (h.walk !== on || h.slot !== slot)) { h.walk = on; h.slot = slot; drawHero(cv); }
   }
   const h = heroOf(cur), p = E.heroInfo; p.textContent = '';
-  p.appendChild(mk('b', '', h.name)); p.appendChild(doc.createTextNode(h.blurb || ''));
+  p.appendChild(mk('b', '', h.name)); p.appendChild(doc.createTextNode(' ' + (h.blurb || '')));
   if (h.sp && h.sp.name) p.appendChild(mk('small', '', 'قدرته «' + h.sp.name + '»' + (h.sp.desc ? ': ' + h.sp.desc : '')));
   if (E.cnSpr._h) { E.cnSpr._h.hero = cur; drawHero(E.cnSpr); }
   if (!st.hud.spName) tx(E.spName, h.sp && h.sp.name);
@@ -506,7 +506,7 @@ function shop(s) {
       const b = mk('button', 'card r-' + r + (c.sold ? ' sold' : c.afford === false ? ' poor' : ''));
       b.type = 'button'; b.dataset.i = i; b.dataset.snd = 'none';
       const ic = mk('span', 'cic'); ic.appendChild(mkIcon(c.icon || up.icon || 'ic_' + c.id, 'ui_gem', 0)); b.appendChild(ic);
-      const t = mk('span', 'ctx'), n = mk('span', 'cn', c.name || up.name || c.id || ''); n.appendChild(mk('em', '', RARITY[r]));
+      const t = mk('span', 'ctx'), n = mk('span', 'cn', c.name || up.name || c.id || ''); n.appendChild(doc.createTextNode(' ')); n.appendChild(mk('em', '', RARITY[r]));
       t.appendChild(n); t.appendChild(mk('span', 'cds', c.desc || '')); b.appendChild(t);
       const p = mk('span', 'cp'); p.appendChild(mkIcon('ic_coin', 'ui_coin', 32)); p.appendChild(mk('b', 'num', Math.round(num(c.price)))); b.appendChild(p);
       b.appendChild(mk('span', 'stamp', T.sold));
