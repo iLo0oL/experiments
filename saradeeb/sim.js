@@ -124,6 +124,7 @@ function seen(type) {
 function hurt(dmg, kind, mid) {
   const h = sim.me;
   if (!h || h.down || h.protect > 0 || my.invT > 0 || my.dash || !(dmg > 0)) return false;
+  if (sim.phase !== 'wave') return false;   /* الدكان يجمّد الحركة: ما ينضرب أحد بين الموجات */
   const hd = D.heroes[h.hero];
   if ((kind === 0 || kind === 1) && hd.armor) dmg *= hd.armor;
   dmg = Math.max(1, Math.round(dmg));
@@ -139,8 +140,9 @@ function hurt(dmg, kind, mid) {
 function goDown() {
   const h = sim.me; h.hp = 0;
   const soulUp = my.ups.soul && my.soulWave !== sim.wave;
-  if (my.soul > 0 || soulUp) {
-    if (my.soul > 0) my.soul--; else my.soulWave = sim.wave;
+  const lone = my.soul > 0 && playersConn() <= 1;      /* شحنة الطابق للّي يلعب لحاله بس */
+  if (lone || soulUp) {
+    if (lone) my.soul--; else my.soulWave = sim.wave;
     h.hp = Math.max(1, Math.round(h.maxHp * R.soulHp)); h.protect = R.reviveProtect;
     sim.fx.push({ type: 'revive', slot: h.slot, x: h.x, y: h.y, soul: true });
     return;
@@ -281,7 +283,7 @@ function attack(aim) {
   if (Math.abs(Math.cos(aim)) > 0.15) h.face = Math.cos(aim) < 0 ? -1 : 1;
   if (a.kind === 'arc') {
     const range = atkRange(), half = (a.arc + up('multi') * 25) * Math.PI / 360;
-    const mul = up('multi') ? (up('multi') > 1 ? 1.75 : 1.5) : 1;
+    const mul = 1 + 0.5 * up('multi');
     for (const m of sim.monsters.slice()) {
       if (!hittable(m) || m.pred) continue;
       const dx = m.x - h.x, dy = m.y - h.y, d = hyp(dx, dy);
@@ -362,9 +364,8 @@ function heroStep(dt) {
   h.shopping = !!my.priv;
   if (sim.phase !== 'over' && sim.phase !== 'lobby') my.time += dt;
   /* غياب */
-  if (sim.phase === 'wave' && !h.down) {
-    if (mv > 0.15 || input.fire || input.special) my.idleT = 0; else my.idleT += dt;
-  } else my.idleT = 0;
+  if (mv > 0.15 || input.fire || input.special) my.idleT = 0;
+  else if (sim.phase === 'wave' && !h.down) my.idleT += dt;
   h.afk = my.idleT > R.afk; h.afkT = h.afk ? my.idleT - R.afk : 0;
   /* حركة */
   if (my.dash) {
@@ -596,7 +597,8 @@ function setupMon(m) {
     m.dmgMul = (1 + R.dmgWave * (wl - 1)) * late * (m.elite ? R.eliteDmg : 1);
     m.hpMul = (1 + R.hpWave * (wl - 1)) * (1 + R.hpPerN * (sim.n - 1)) * late * (m.elite ? R.eliteHp : 1);
   }
-  m.speed = d.speed; m.dmg = Math.round(d.dmg * m.dmgMul);
+  m.speed = d.speed * (m.boss || d.ai === 'none' ? 1 : 1 + Math.min(R.spdMax, R.spdWave * (w - 1)));
+  m.dmg = Math.round(d.dmg * m.dmgMul);
 }
 function addMonster(type, x, y, o) {
   const m = { id: sim.nextId++, type, x, y, px: x, py: y, hp: 1, maxHp: 1, st: 'spawn', stT: 0, face: 1, flashT: 0, v: 0,
@@ -918,7 +920,7 @@ function buy(i) {
   const sh = sim.shop, h = sim.me, c = sh.cards[i];
   if (!sh.open || !c || c.sold || h.gold < c.price) return false;
   const u = D.upgrades[c.id];
-  h.gold -= c.price; c.sold = true; my.bought++;
+  h.gold -= c.price; c.sold = true; my.bought++; my.idleT = 0;
   my.ups[c.id] = (my.ups[c.id] || 0) + u.val[c.rarity];
   recalc();
   for (const o of sh.cards) if (!o.sold) o.price = Math.round(D.upgrades[o.id].base[o.rarity] * (1 + R.priceStep * my.bought));
@@ -928,7 +930,7 @@ function buy(i) {
 function buyPotion() {
   const sh = sim.shop, h = sim.me;
   if (!sh.open || h.gold < sh.potionPrice || h.hp >= h.maxHp) return false;
-  h.gold -= sh.potionPrice; my.potions++;
+  h.gold -= sh.potionPrice; my.potions++; my.idleT = 0;
   sh.potionPrice = R.potion + R.potionStep * my.potions;
   if (h.down) getUp(R.potionHeal, -1); else heal(h.maxHp * R.potionHeal);
   sim.fx.push({ type: 'buy', id: 'potion' });
@@ -937,7 +939,7 @@ function buyPotion() {
 function reroll() {
   const sh = sim.shop, h = sim.me;
   if (!sh.open || h.gold < sh.rerollPrice) return false;
-  h.gold -= sh.rerollPrice; my.rerolls++;
+  h.gold -= sh.rerollPrice; my.rerolls++; my.idleT = 0;
   sh.rerollPrice = R.reroll + R.rerollStep * my.rerolls;
   sh.cards = rollCards();
   return true;
@@ -945,7 +947,7 @@ function reroll() {
 function setReady(on) {
   const sh = sim.shop;
   if (!sh.open) return;
-  sh.ready = !!on; sim.me.ready = !!on;
+  sh.ready = !!on; sim.me.ready = !!on; if (on) my.idleT = 0;
   if (on && my.priv) closeShop();
 }
 
@@ -1059,10 +1061,14 @@ function placeNearMate() {
 }
 function applyImport(o) {
   const h = sim.me;
-  my.ups = Object.assign({}, o.ups); my.bought = o.bought | 0; my.potions = o.potions | 0; my.goldTotal = o.goldTotal | 0;
-  h.gold = o.gold | 0; h.kills = o.kills | 0; h.revives = o.revives | 0; h.healed = o.healed | 0;
+  const ups = {}, src = o.ups && typeof o.ups === 'object' ? o.ups : {};
+  for (const id of D.upgradeIds) { const v = +src[id]; if (v > 0 && isFinite(v)) ups[id] = Math.min(v, 9999); }
+  const nn = v => Math.max(0, v | 0);
+  my.ups = ups; my.bought = nn(o.bought); my.potions = nn(o.potions); my.goldTotal = nn(o.goldTotal);
+  h.gold = nn(o.gold); h.kills = nn(o.kills); h.revives = nn(o.revives); h.healed = nn(o.healed);
   recalc();
-  h.hp = Math.max(1, Math.round(h.maxHp * (o.hpFrac > 0 ? Math.min(1, o.hpFrac) : 0.5)));
+  if (o.hpFrac === 0) { h.hp = 0; h.down = true; h.reviveP = 0; my.resT = 0; }
+  else h.hp = Math.max(1, Math.round(h.maxHp * (o.hpFrac > 0 ? Math.min(1, o.hpFrac) : 0.5)));      /* طلع وهو طايح: يرجع طايح، ما يقوم ببلاش */
   sim.fx.push({ type: 'restored' });
 }
 function applyHeader(s, first) {
@@ -1268,11 +1274,14 @@ function setRoster(ro) {
     got[s] = 1;
     let h = sim.players[s];
     const conn = r.conn !== false;
+    /* الخانة صارت للاعب ثاني (القديم طلع وما رجع): نبدأ له بطل جديد ببطله هو */
+    if (h && !h.me && r.pid && h.pid && r.pid !== h.pid) { sim.fx.push({ type: 'leave', slot: s, name: h.name }); h = sim.players[s] = null; }
     if (!h) {
-      h = sim.players[s] = mkHero(s, r.name, r.hero, conn);
+      h = sim.players[s] = mkHero(s, r.name, r.hero, conn); h.pid = r.pid;
       if (rosterInit) sim.fx.push({ type: 'join', slot: s, name: h.name });
       continue;
     }
+    if (!h.pid) h.pid = r.pid;
     h.name = r.name || h.name;
     if (!h.me && conn && !h.conn) sim.fx.push({ type: 'back', slot: s, name: h.name });
     h.conn = h.me ? true : conn;
@@ -1335,11 +1344,15 @@ sim.requestRestart = () => { if (sim.role === 'guest') outEv.push([13]); else if
 sim.emote = doEmote;
 sim.buy = buy; sim.buyPotion = buyPotion; sim.reroll = reroll; sim.setReady = setReady;
 sim.onNet = (from, pkt, fromHost) => {
-  if (!pkt || from === sim.mySlot) return;
-  const h = sim.players[from];
-  if (pkt.p && h) onState(h, pkt.p);
-  if (pkt.e) for (const ev of pkt.e) if (Array.isArray(ev)) onEvent(from, ev, fromHost, h);
-  if (pkt.s && fromHost && sim.role === 'guest') onSnap(pkt.s);
+  if (!pkt || typeof pkt !== 'object' || from === sim.mySlot || !(from >= 0 && from <= 3)) return;
+  /* القناة عامة: أي رسالة خربانة أو مزوّرة نتجاهلها وما نخليها تطيّح اللعبة */
+  try {
+    const h = sim.players[from];
+    if (Array.isArray(pkt.p) && h) onState(h, pkt.p);
+    if (Array.isArray(pkt.e)) for (const ev of pkt.e) if (Array.isArray(ev)) onEvent(from, ev, fromHost, h);
+    const sn = pkt.s;
+    if (sn && typeof sn === 'object' && fromHost && sim.role === 'guest' && isFinite(sn.t) && Array.isArray(sn.m)) onSnap(sn);
+  } catch (e) { if (typeof console !== 'undefined') console.warn('srd net', e); }
 };
 sim.summary = () => {
   const h = sim.me;

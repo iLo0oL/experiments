@@ -60,8 +60,10 @@ class MiniMQTT {
       let mul = 1, len = 0, i = off + 1, byte, short = false;
       do { if (i >= b.length) { short = true; break; } byte = b[i++]; len += (byte & 127) * mul; mul *= 128; } while (byte & 128 && mul < 268435456);
       if (short || b.length < i + len) break;
-      this.handle(b[off], b.subarray(i, i + len));
+      const h = b[off], body = b.subarray(i, i + len);
       off = i + len;
+      /* خطأ عند المستقبِل ما لازم يخرّب تجميع الباكتات اللي بعده */
+      try { this.handle(h, body); } catch (e) { if (typeof console !== 'undefined') console.error(e); }
     }
     this.buf = b.slice(off);
   }
@@ -106,7 +108,7 @@ function createBus(o) {
             onMessage: (t, m, r) => { if (c === k && bus.onmsg) bus.onmsg(t, m, r); },
             onClose: () => { if (c === k) { c = null; if (bus.onstatus) bus.onstatus('lost'); } }
           });
-          try { await k.open(one ? 7000 : 3500); } catch (e) { if (my !== gen) throw new Error('superseded'); continue; }
+          try { await k.open(one ? 7000 : 3000); } catch (e) { if (my !== gen) throw new Error('superseded'); continue; }
           if (my !== gen) { k.close(); throw new Error('superseded'); }
           c = k;
           if (bus.onstatus) bus.onstatus('online');

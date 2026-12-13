@@ -399,7 +399,8 @@ function placeTop() {
   const core = Math.max(bot(E.bar), bot(E.bossBar), bot(E.netBadge)), mr = E.mates.children.length ? E.mates.getBoundingClientRect() : null;
   /* قائمة الربع على الجنب: اللي بالنص ما يحتاج ينزل تحتها إلا لو يغطيها */
   const under = w => Math.round(mr && mr.width && mr.left < (W + w) / 2 && mr.right > (W - w) / 2 ? Math.max(core, mr.bottom) : core);
-  const bt = Math.max(Math.round(innerHeight * 0.21), under(W >= 700 ? W * 0.6 : W) + 8);
+  /* فوق تحت الشريط على طول: نص الشاشة للبطل والوحوش، ما نغطيه */
+  const bt = under(W >= 700 ? W * 0.6 : W) + 8;
   E.banner.style.top = bt + 'px';
   E.toasts.style.top = (E.banner.hidden ? under(Math.min(W * 0.92, 430)) : bt + E.banner.offsetHeight) + 8 + 'px';
 }
@@ -559,7 +560,7 @@ function toast(text, kind) {
   if (!el) {
     el = mk('div', 'toast' + (KIND[kind] ? ' ' + KIND[kind] : ''), text); el._text = text;
     E.toasts.appendChild(el);
-    while (E.toasts.children.length > 3) E.toasts.firstChild.remove();
+    while (E.toasts.children.length > (st.screen === 'game' && innerHeight < 560 ? 2 : 3)) E.toasts.firstChild.remove();
   }
   clearTimeout(el._t2);
   el._t2 = setTimeout(() => el.remove(), 2800);

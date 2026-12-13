@@ -32,6 +32,7 @@ function closeBus() { gen++; conn = false; connecting = false; linkAlive = false
 function resetRoom() {
   sess.code = ''; sess.slot = -1; sess.hostSlot = -1; sess.isHost = false; sess.epoch = 0; sess.roster = []; sess.pub = false;
   members = []; roomSubs = []; xSubs = new Set(); electAt = 0; needJ = false; maxEpoch = 0; watching = false;
+  ad = { wave: 0, phase: 'lobby' }; adDirty = false;
   clk.samples = []; clk.have = false; clk.step = true;
 }
 function publicRoster() {
@@ -183,7 +184,7 @@ function leaveRoomQuiet() {
 /* ---------------------------------------------------------------- الهوست */
 function onJoinReq(d) {
   if (!sess.isHost || !linkAlive || now() < hostHold || !d || !d.cid) return;
-  const reply = w => bus.pub(V + '/C/' + d.cid + '/w', JSON.stringify(w));
+  const reply = w => bus.pub(V + '/C/' + d.cid + '/w', JSON.stringify(Object.assign({ c: sess.code }, w)));
   if (d.v !== ver) { reply({ ok: 0, why: 'ver' }); return; }
   const t = now();
   let m = members.find(q => q.cid === d.cid);
@@ -202,7 +203,7 @@ function onJoinReq(d) {
       members.push(m);
     }
   }
-  m.name = String(d.name || '').slice(0, 14); m.hero = d.hero || m.hero; m.conn = true; m.seen = t; m.discAt = 0;
+  m.name = String(d.name || '').slice(0, 14); m.hero = d.hero || m.hero; m.conn = true; m.seen = t; m.discAt = 0; m.byeAt = 0;
   rosterChanged();
   reply({ ok: 1, slot: m.slot, roster: sess.roster, epoch: sess.epoch, host: sess.slot, pub: sess.pub ? 1 : 0 });
   pubRoster();
@@ -244,6 +245,8 @@ function electTick(t) {
   if (electFirst >= 0) order.unshift(electFirst);
   let rank = order.indexOf(sess.slot);
   if (rank < 0) rank = order.length;
+  /* اللي ما وصلته حالة العالم بعد (توه داخل) يستلم آخر واحد، وإلا تبدأ اللعبة من أول عند الكل */
+  if (sess.canHost === false) rank += Math.max(1, order.length);
   if (t >= electAt + rank * 3) claimHost(electFirst >= 0);
 }
 
@@ -285,9 +288,9 @@ bus.onmsg = (topic, msg, retained) => {
     if (!a || !a.c) return;
     ads.set(String(a.c), a);
     if (sess.state === 'searching' && wall() - a.ts > 600000) bus.pub(V + '/L/' + a.c, '', true);   /* إعلان ميت من زمان */
-    if (watching && sess.state === 'in' && sess.isHost && connCount() <= 1 && ad.wave <= 2 && String(a.c) < sess.code &&
-        a.n < 4 && a.w <= maxWave && Math.abs(wall() - a.ts) < 40000) {
-      /* غرفتين عامة فاضية: صاحب الكود الأكبر يروح للثاني */
+    if (watching && sess.state === 'in' && sess.isHost && connCount() <= 1 && ad.wave <= 2 && String(a.c) !== sess.code &&
+        (a.n >= 2 || String(a.c) < sess.code) && a.n < 4 && a.w <= maxWave && Math.abs(wall() - a.ts) < 20000) {
+      /* أنا لحالي بغرفة عامة: أروح للغرفة اللي فيها ناس، وإذا الثنتين فاضية فصاحب الكود الأكبر يروح للثاني */
       bus.pub(V + '/L/' + sess.code, '', true);
       leaveRoomQuiet(); tried = new Set([String(a.c)]);
       tryJoin(String(a.c), 3, true);
@@ -300,6 +303,7 @@ bus.onmsg = (topic, msg, retained) => {
   const from = +p[3].slice(1), e = parse(msg);
   if (!Array.isArray(e) || from === sess.slot || !(from >= 0 && from <= 3)) return;
   const kind = e[0], stamp = +e[1] || 0, ep = e[2] | 0, data = e[3];
+  if (!(ep >= 0 && ep < 1e9)) return;
   if (ep > maxEpoch) maxEpoch = ep;
   const m = member(from);
   if (sess.isHost) {
@@ -308,7 +312,11 @@ bus.onmsg = (topic, msg, retained) => {
       sess.isHost = false; sess.hostSlot = -1; lastHostD = t; electAt = 0;
       clk.samples = []; clk.have = false; clk.step = true;
       fire('onhost', { slot: -1, me: false, prev });
-    } else if (m) { m.seen = t; if (!m.conn) { m.conn = true; m.discAt = 0; rosterChanged(); pubRoster(); } }
+    } else if (m) {
+      m.seen = t;
+      /* رسالة متأخرة وصلت بعد «مع السلامة» ما ترجّعه متصل */
+      if (!m.conn && !(t - (m.byeAt || -1e9) < 3)) { m.conn = true; m.discAt = 0; rosterChanged(); pubRoster(); }
+    }
   }
   if (kind === 'r') {
     if (!data || !Array.isArray(data.roster)) return;
@@ -347,16 +355,18 @@ bus.onmsg = (topic, msg, retained) => {
   }
   if (kind === 'h') {
     if (from !== sess.hostSlot || sess.isHost || !data) return;
-    if (data.to === sess.slot) { deadHost = from; claimHost(true); }
+    if (data.to === sess.slot && sess.canHost !== false) { deadHost = from; claimHost(true); }
     else { electAt = 0; startElection(t, data.to); }
   }
 };
 function parse(s) { try { return JSON.parse(s); } catch (e) { return null; } }
 function onWelcome(w) {
-  if (!w) return;
+  if (!w || typeof w !== 'object') return;
+  if (w.c && String(w.c) !== String(sess.code)) return;   /* ترحيب متأخر من غرفة جربتها قبل */
   if (sess.state !== 'joining' && !(sess.state === 'in' && needJ)) return;
   if (!w.ok) {
-    if (sess.state !== 'joining') return;
+    /* كنت بالغرفة وطلعت منها (انقطاع طويل) وخانتي راحت لغيري: أطلع، ما أظل أرسل على خانة مو لي */
+    if (sess.state !== 'joining') { fail(w.why === 'ver' ? 'ver' : 'full'); return; }
     if (quickCand) { setState('searching'); searchUntil = now(); }
     else fail(w.why === 'ver' ? 'ver' : 'full');
     return;
@@ -368,7 +378,7 @@ function onGoodbye(c) {
   const m = members.find(q => q.cid === c);
   if (!m || m.slot === sess.slot) return;
   const t = now();
-  if (sess.isHost) { if (m.conn) { m.conn = false; m.discAt = t; rosterChanged(); pubRoster(); } }
+  if (sess.isHost) { m.byeAt = t; if (m.conn) { m.conn = false; m.discAt = t; rosterChanged(); pubRoster(); } }
   else if (m.slot === sess.hostSlot) startElection(t);
 }
 

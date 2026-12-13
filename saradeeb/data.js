@@ -135,7 +135,7 @@ const upgrades = {
   crit: up('ضربة قاضية', { common: 6, rare: 10, epic: 16 }, v => `فرصة ${v}% إن ضربتك تصير دبل`, { cap: 60 }),
   leech: up('مصّاص', { common: 3, rare: 5, epic: 8 }, v => `ترجّع ${v}% من ضربتك صحة`),
   multi: up('سهم زايد', { rare: 1, epic: 2 }, (v, hero) => hero === 'knight'
-    ? `سيفك أوسع ${v * 25}° وكل ضربة تتكرر ب${v > 1 ? 'ثلاث أرباع' : 'نص'} الضرر`
+    ? `سيفك أوسع ${v * 25}° وكل ضربة تتكرر ب${v > 1 ? 'ضرر كامل' : 'نص الضرر'}`
     : hero === 'mage' ? (v > 1 ? 'كرتين نار زايدة بنص الضرر' : 'كرة نار زايدة بنص الضرر')
     : hero === 'healer' ? (v > 1 ? 'شعاعين زايدين بنص الضرر' : 'شعاع زايد بنص الضرر')
     : (v > 1 ? 'سهمين زايدين بنص الضرر' : 'سهم زايد بنص الضرر'), { cap: 3 }),
@@ -176,8 +176,8 @@ const rules = {
   budget: (w, n) => (10 + 6 * w + 0.4 * w * w) * (0.55 + 0.45 * n),
   window: w => Math.max(18, Math.min(45, 15 + 1.5 * w)),
   groupEvery: 2.5, spawnTele: 0.7, spawnFar: 110,
-  hpWave: 0.07, dmgWave: 0.03, hpPerN: 0.2, lateFrom: 20, late: 0.12,
-  bossHpPow: 0.9, bossCycleHp: 3, bossCycleDmg: 0.5,
+  hpWave: 0.085, dmgWave: 0.04, spdWave: 0.012, spdMax: 0.3, hpPerN: 0.2, lateFrom: 20, late: 0.18,
+  bossHpPow: 0.9, bossCycleHp: 5, bossCycleDmg: 0.6,
   eliteFrom: 6, eliteHp: 2.6, eliteDmg: 1.3, eliteGold: 2, eliteCost: 2.2,
   income: w => 30 + 8 * w, bossPile: 2, heart: 20, heartChance: 0.045, potHeart: 0.1, potGold: d => 2 + d,
   catchUp: w => (w - 1) * (30 + 4 * w),

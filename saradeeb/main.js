@@ -79,7 +79,7 @@ function onState(s, why) {
   if (s === 'in') {
     clearTimeout(quickTimer);
     if (sess.visit !== visit) {
-      visit = sess.visit; solo = false;
+      visit = sess.visit; solo = false; lastAd = '';
       newSim({ mySlot: sess.slot, role: sess.isHost ? 'host' : 'guest' });
       sim.setRoom({ pub: sess.pub });
       sim.setRoster(sess.roster);
@@ -187,7 +187,7 @@ function onAction(a, p) {
       if (sim) return;
       quickMode = true; ensureSession().quick({ maxWave: prof.stats.runs < 2 ? 3 : 10 });
       clearTimeout(quickTimer);
-      quickTimer = setTimeout(() => { if (!sim && sess && sess.state === 'connecting') { sess.leave(true); startSolo(say('offlineSolo')); } }, 4000);
+      quickTimer = setTimeout(() => { if (!sim && sess && sess.state === 'connecting') { sess.leave(true); startSolo(say('offlineSolo')); } }, 7000);
       break;
     case 'host': if (!sim) { quickMode = false; ensureSession().host({ pub: false }); } break;
     case 'join': if (!sim) { quickMode = false; ensureSession().join(p.code); } break;
@@ -310,7 +310,7 @@ function frame(hidden) {
   const t = now();
   let dt = t - last;
   last = t;
-  if (sess) sess.tick();
+  if (sess) { sess.canHost = !sim || solo || sim.role !== 'guest' || sim.ready; sess.tick(); }
   if (!sim) return;
   if (sim.role === 'guest') sim.setClock(sess.hostNow());
   if (paused && solo) { if (!hidden && sim.ready) Render.draw(sim, 1, { shake: false, paused: true }); return; }
@@ -355,6 +355,8 @@ function boot() {
     } else last = now();
   });
   addEventListener('pagehide', () => { saveRun(); if (sess && sess.state === 'in') sess.leave(true); });
+  /* الصفحة رجعت من ذاكرة المتصفح بعد ما طلعنا من الغرفة: نبدأ نظيف */
+  addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   setInterval(() => { if (document.hidden) { try { frame(true); } catch (e) { console.error(e); } } }, 250);
   requestAnimationFrame(raf);
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') && !qs.has('nosw')) {

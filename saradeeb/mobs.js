@@ -243,7 +243,8 @@ const AI = {
     }
     const s = spd(m);
     if (d < kmin) moveDir(hx, m, Math.atan2(-dy, -dx) + m.strafe * 0.6, s * dt);
-    else if (d > kmax) steer(hx, m, t, dt, s);
+    /* آخر الموجة يطلع للاعب لين ينشاف، ما يتخبى ورا زاوية */
+    else if (d > kmax || (rush && !seesShot(hx, m, t, dt))) steer(hx, m, t, dt, s);
   },
   boss(hx, m, dt, t, can) { boss(hx, m, dt, t, can); },
   none() {}
