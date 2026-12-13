@@ -552,7 +552,9 @@ function banner(title, sub, kind) {
   st.bannerT = setTimeout(() => { hid(E.banner, true); placeTop(); }, kind === 'boss' ? 3200 : 2600);
 }
 const KIND = { bad: 'bad', error: 'bad', err: 'bad', warn: 'bad', good: 'good', ok: 'good', success: 'good' };
-function toast(text, kind) {
+function toast(text, kind, drop) {
+  /* drop: نص تنبيه قديم ينشال مع ظهور هذا (مثل «النت ضعيف» لما يجي «رجعنا!») */
+  if (drop) for (const c of Array.from(E.toasts.children)) if (c._text === String(drop)) { clearTimeout(c._t2); c.remove(); }
   if (!text) return;
   text = String(text);
   let el = null;
@@ -573,7 +575,7 @@ function toast(text, kind) {
 const inp = { mx: 0, my: 0, aimX: 0, aimY: 0, aimLen: 0, ptr: null, fire: false, special: false, touch: false };
 const keys = new Set();
 const mouse = { l: false, r: false, x: -1, y: -1 }, ptrOut = { x: 0, y: 0 };
-const SR = 52, DEAD_M = 0.16, DEAD_A = 0.24, LATCH = 120;
+const SR = 52, SR_MIN = 26, EDGE = 4, DEAD_M = 0.16, DEAD_A = 0.24, LATCH = 120;
 const mkStick = () => ({ id: null, ox: 0, oy: 0, dx: 0, dy: 0, len: 0, ax: 0, ay: 0, el: null });
 const stL = mkStick(), stR = mkStick(), tmp = { mx: 0, my: 0, ax: 0, ay: 0, al: 0, fire: false, sp: false };
 const GAMEKEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyJ', 'KeyK', 'Space']);
@@ -604,9 +606,15 @@ function showStick(s) {
 }
 function dropStick(s) { s.id = null; s.dx = s.dy = s.len = s.ax = s.ay = 0; if (s.el && !s.el.hidden) s.el.hidden = true; }
 function moveStick(s, x, y) {
-  let dx = x - s.ox, dy = y - s.oy, d = Math.hypot(dx, dy);
-  if (d > SR) { const k = (d - SR) / d; s.ox += dx * k; s.oy += dy * k; dx = x - s.ox; dy = y - s.oy; d = SR; }   // القاعدة تلحق الإبهام
-  s.dx = dx / SR; s.dy = dy / SR; s.len = d / SR;
+  /* القاعدة ثابتة مكان أول ضغطة وما تلحق الإصبع: الرأس يوقف عند حد الدائرة، والاتجاه يكمل لو الإصبع أبعد منها.
+     لو الضغطة قريبة من حافة الشاشة يقصر المدى ناحية الحافة، عشان توصل السرعة الكاملة قبل ما يطلع الإصبع من الشاشة. */
+  const dx = x - s.ox, dy = y - s.oy, d = Math.hypot(dx, dy);
+  if (d < 0.5) { s.dx = s.dy = s.len = 0; showStick(s); return; }
+  const ux = dx / d, uy = dy / d;
+  const ex = ux < 0 ? s.ox / -ux : ux > 0 ? (innerWidth - s.ox) / ux : Infinity;
+  const ey = uy < 0 ? s.oy / -uy : uy > 0 ? (innerHeight - s.oy) / uy : Infinity;
+  const k = Math.min(1, d / clamp(Math.min(ex, ey) - EDGE, SR_MIN, SR));
+  s.dx = ux * k; s.dy = uy * k; s.len = k;
   showStick(s);
 }
 function releaseAll() {
