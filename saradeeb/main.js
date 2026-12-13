@@ -27,8 +27,8 @@ function loadProfile() {
 }
 const prof = loadProfile();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(prof)); } catch (e) { /* خاص/ممتلي */ } }
-let triedCode = '', hoAt = -1e9;
-function rejoinInfo() { const r = prof.run; return r && r.code && Date.now() - r.at < 180000 ? { code: r.code } : null; }
+let triedCode = '';
+function rejoinInfo() { const r = prof.run; return r && r.code && !r.gone && Date.now() - r.at < 180000 ? { code: r.code } : null; }
 function pushProfile() { UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, rejoin: sim ? null : rejoinInfo() }); }
 function applyAudio() { Audio.set({ sfx: prof.opts.sfx ? 0.8 : 0, music: prof.opts.music ? 0.35 : 0 }); }
 
@@ -97,7 +97,8 @@ function onState(s, why) {
     const wasQuick = quickMode && !sim;
     if (why === 'offline' && wasQuick) { startSolo(say('offlineSolo')); return; }
     if (sim && why === 'offline') saveRun();
-    if (why === 'notfound' && prof.run && String(prof.run.code) === triedCode) { delete prof.run; save(); }   /* الغرفة راحت: لا نعرض «ارجع للغرفة» */
+    /* الغرفة ما ردّت: نخفي «ارجع للغرفة»، والتطويرات المحفوظة تبقى لو دخلها بالرقم بعدين */
+    if (why === 'notfound' && prof.run && String(prof.run.code) === triedCode) { prof.run.gone = true; save(); }
     toMenu(say(why === 'notfound' ? 'notfound' : why === 'full' ? 'full' : why === 'ver' ? 'ver' : why === 'offline' ? 'timeout' : 'timeout'));
   }
 }
@@ -123,7 +124,7 @@ function pushLobby() {
 function leaveRoom() {
   clearTimeout(quickTimer);
   if (sim && sim.phase !== 'over' && sim.phase !== 'lobby') endRunStats();
-  delete prof.run; save();
+  if (sim) { delete prof.run; save(); }       /* إلغاء من شاشة الاتصال ما يمسح الجولة المحفوظة */
   if (sess) sess.leave(true);
   toMenu();
 }
@@ -251,7 +252,7 @@ function onFx(list) {
       case 'descend': { const th = D.themes[(f.depth - 1) % D.themes.length]; UI.banner(say('floor', { n: f.depth }), th ? th.name : '', 'floor'); break; }
       case 'down':
         if (f.slot === sim.mySlot) { saveRun(); if (!solo && sim.players.some(q => q && q.slot !== sim.mySlot && q.conn && !q.down && !q.afk)) UI.toast(say('down'), 'bad'); }
-        else UI.toast(say('mateDown', { name: mateName(f.slot) }), 'bad');
+        else if (!sim.me.down) UI.toast(say('mateDown', { name: mateName(f.slot) }), 'bad');
         break;
       case 'revive':
         if (f.slot === sim.mySlot) UI.toast(say(f.soul ? 'soul' : 'revived'), 'good');
@@ -352,19 +353,14 @@ function boot() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       if (sim && solo && sim.phase !== 'over') { paused = true; UI.paused(true); }
-      else if (sim && sess && sess.isHost) { hoAt = now(); sess.handover(); }
+      else if (sim && sess && sess.isHost && sim.phase !== 'lobby') sess.handover();   /* بغرفة الانتظار صاحبها يبقى صاحبها (يطلع يرسل الرقم ويرجع) */
       saveRun();
     } else last = now();
   });
   addEventListener('pagehide', () => { saveRun(); if (sess && sess.state === 'in') sess.leave(true); });
   /* الصفحة رجعت من ذاكرة المتصفح بعد ما طلعنا من الغرفة: نبدأ نظيف */
   addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
-  setInterval(() => {
-    if (!document.hidden) return;
-    /* لسا أنا الهوست والتبويب مخفي (ما كان فيه أحد يستلم، أو المستلم ما استلم): أحاول مرة ثانية كل 6 ث */
-    if (sim && sess && !solo && sess.isHost && now() - hoAt > 6) { hoAt = now(); sess.handover(); }
-    try { frame(true); } catch (e) { console.error(e); }
-  }, 250);
+  setInterval(() => { if (document.hidden) { try { frame(true); } catch (e) { console.error(e); } } }, 250);
   requestAnimationFrame(raf);
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') && !qs.has('nosw')) {
     addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

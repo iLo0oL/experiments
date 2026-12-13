@@ -158,7 +158,7 @@ ul,ol{list-style:none}
 .slot.empty .sn{font-weight:500;font-size:14px;color:var(--g);animation:blink 1.4s steps(2) infinite}
 .slot.empty::before{content:'';width:10px;height:10px;background:var(--sc);flex:none}
 .slot.off{opacity:.55}
-.slot .you{position:absolute;top:-3px;inset-inline-end:-3px;background:var(--sc);color:var(--k);font:800 18px/1 var(--px);padding:1px 6px 4px}
+.slot .you{position:absolute;top:-13px;inset-inline-end:-3px;background:var(--sc);color:var(--k);font:800 18px/1 var(--px);padding:1px 6px 4px}
 .slot .crown{position:absolute;top:-12px;inset-inline-start:8px}
 .picker.mini .hcard{padding:3px 2px 5px}
 .picker.mini .sb{height:46px}
@@ -210,7 +210,7 @@ ul,ol{list-style:none}
 .stats div{display:grid;justify-items:center;gap:2px;padding:6px 2px 7px;background:var(--k);border:2px solid var(--d)}
 .stats small{font:700 12.5px/1 var(--tx);color:var(--g)}
 .stats b{font:800 25px/1 var(--px);color:#fff;white-space:nowrap}
-.stats b.txt{font:700 14px/1.6 var(--tx)}
+.stats b.txt{font:700 14px/1.15 var(--tx);white-space:normal;text-align:center;text-wrap:balance;min-height:25px;display:flex;align-items:center;justify-content:center}
 .oline{text-align:center;font:700 22px/1.1 var(--px);color:var(--x)}
 .oline b{color:var(--y);font-weight:800}
 .omates{display:grid;gap:3px}
@@ -227,7 +227,7 @@ ul,ol{list-style:none}
   .over{padding:10px 16px;gap:18px}.oA,.oB{gap:6px}
   .over .ttl{font-size:26px}
   .ovw>b{font-size:64px;padding-bottom:8px}#ovNew{top:14px}
-  .stats b{font-size:22px}.stats div{padding:4px 2px 5px}
+  .stats b{font-size:22px}.stats div{padding:4px 2px 5px}.stats b.txt{font-size:12.5px;min-height:22px}
   .omates li{min-height:24px}
 }
 
@@ -382,6 +382,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .sha .btn.poor .num{color:var(--i)}
 @media (max-width:350px),(orientation:landscape) and (max-width:600px){
   .sha{gap:5px}.sha .btn{font-size:18px;padding-inline:2px 5px}.sha .btn .num{font-size:20px}.sha .btn .ic{width:24px;height:24px}
+  .row3 .btn.sm{font-size:18px;padding-inline:3px}
 }
 .shr{display:flex;align-items:center;gap:10px}
 .shr .btn{flex:1}

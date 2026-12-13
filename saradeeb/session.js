@@ -19,7 +19,7 @@ let lastTick = now(), lastProbe = -1e9, lastEcho = -1e9, echoRef = 0, linkAlive 
 let lastPub = -1e9, lastR = -1e9, lastAd = -1e9, adDirty = false, ad = { wave: 0, phase: 'lobby' };
 let lastHostD = 0, maxEpoch = 0, electAt = 0, electFirst = -1, deadHost = -1, hostHold = 0;
 let mode = '', maxWave = 10, searchUntil = 0, tried = new Set(), refused = new Map(), ads = new Map(), watching = false;
-let joinCode = '', joinUntil = 0, lastJ = -1e9, needJ = false, lastM = -1e9, quickCand = false;
+let joinCode = '', joinUntil = 0, lastJ = -1e9, needJ = false, lastM = -1e9, quickCand = false, hoTo = -1;
 let reStart = 0, reAt = 0, reTries = 0;
 let roomSubs = [], xSubs = new Set();
 const clk = { samples: [], off: 0, have: false, step: true };
@@ -31,7 +31,7 @@ function fail(why) { closeBus(); resetRoom(); setState('failed', why); }
 function closeBus() { gen++; conn = false; connecting = false; linkAlive = false; bus.close(); }
 function resetRoom() {
   sess.code = ''; sess.slot = -1; sess.hostSlot = -1; sess.isHost = false; sess.epoch = 0; sess.roster = []; sess.pub = false;
-  members = []; roomSubs = []; xSubs = new Set(); electAt = 0; needJ = false; maxEpoch = 0; watching = false;
+  members = []; roomSubs = []; xSubs = new Set(); electAt = 0; needJ = false; maxEpoch = 0; watching = false; hoTo = -1;
   ad = { wave: 0, phase: 'lobby' }; adDirty = false;
   clk.samples = []; clk.have = false; clk.step = true;
 }
@@ -228,7 +228,7 @@ function hostTick(t) {
 function claimHost(keepOld) {
   const t = now(), prev = sess.hostSlot;
   sess.epoch = maxEpoch = Math.max(maxEpoch, sess.epoch) + 1;
-  sess.isHost = true; sess.hostSlot = sess.slot; electAt = 0; hostHold = 0;
+  sess.isHost = true; sess.hostSlot = sess.slot; electAt = 0; hostHold = 0; hoTo = -1;
   const old = member(prev);
   if (old && !keepOld && prev !== sess.slot) { old.conn = false; old.discAt = t; }
   for (const m of members) m.seen = t;
@@ -325,7 +325,7 @@ bus.onmsg = (topic, msg, retained) => {
     if (!data || !Array.isArray(data.roster)) return;
     if (ep < sess.epoch || (ep === sess.epoch && sess.hostSlot >= 0 && from > sess.hostSlot)) return;
     const prev = sess.hostSlot, wasHost = sess.isHost, hostCh = prev !== from || ep !== sess.epoch;
-    sess.epoch = ep; sess.hostSlot = from; sess.isHost = false; electAt = 0;
+    sess.epoch = ep; sess.hostSlot = from; sess.isHost = false; electAt = 0; hoTo = -1;
     if (hostCh) { clk.samples = []; clk.step = true; lastHostD = t; }
     clockSample(stamp);
     const js = JSON.stringify(sess.roster);
@@ -440,7 +440,7 @@ sess.handover = () => {
   const t = now();
   const to = members.filter(m => m.conn && m.slot !== sess.slot && t - (m.joinT || -1e9) > 3).map(m => m.slot).sort((a, b) => a - b)[0];
   if (to === undefined) return false;
-  env('h', { to });
+  env('h', { to }); hoTo = to;
   const prev = sess.slot;
   /* ما فيه هوست لين يعلن المستلم نفسه؛ وإذا ما استلم خلال 4 ث أرجع أنا (رسائله العادية ما تنحسب بيانات هوست) */
   sess.isHost = false; sess.hostSlot = -1; lastHostD = t; electAt = 0;
@@ -480,7 +480,7 @@ sess.tick = () => {
   if (sess.state !== 'in') return;
   if (sess.isHost) hostTick(t);
   else {
-    if (linkAlive && !electAt && t - lastHostD > 4) startElection(t);
+    if (linkAlive && !electAt && t - lastHostD > 4) startElection(t, sess.hostSlot === -1 && hoTo >= 0 ? sess.slot : undefined);
     electTick(t);
     if (needJ && t - lastJ >= 1) { joinCode = sess.code; sendJ(); }
   }
