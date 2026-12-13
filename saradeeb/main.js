@@ -88,7 +88,7 @@ function onState(s, why) {
       if (r && r.code === sess.code && r.me && Date.now() - r.at < 1800000) sim.importMe(r.me);
       UI.screen(!sess.pub && sim.phase === 'lobby' ? 'lobby' : 'game');
       pushLobby();
-    } else UI.toast(say('reconnected'), 'good');
+    } else UI.toast(say('reconnected'), 'good', say('reconnecting'));
     return;
   }
   if (s === 'reconnecting') { UI.toast(say('reconnecting'), 'bad'); return; }
