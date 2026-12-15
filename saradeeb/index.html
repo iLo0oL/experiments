@@ -63,6 +63,8 @@ ul,ol{list-style:none}
 .btn[disabled],.btn.off{opacity:.5}
 .btn .num{font-weight:800}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#ovBtns{display:flex}#ovBtns .btn{flex:1 1 auto;min-width:0;padding-inline:8px}
+@media (max-width:380px),(orientation:landscape) and (max-width:700px){#ovBtns .btn{font-size:20px;padding-inline:5px}}
 .row3{display:grid;grid-template-columns:auto auto auto;gap:6px}
 .ic{display:block;flex:none}
 .shake{animation:shake .3s steps(6) 1}
@@ -340,6 +342,11 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .toast{max-width:100%;padding:6px 12px 7px;background:var(--k);border:3px solid var(--gold);box-shadow:0 4px 0 rgba(0,0,0,.5);font-weight:700;font-size:15px;line-height:1.35;text-align:center;animation:tin .2s steps(3) both}
 .toast.bad{border-color:var(--r);background:var(--D)}
 .toast.good{border-color:var(--e)}
+/* شاشة قصيرة وقت اللعب: التنبيهات صف واحد تحت الشريط، عشان الثاني ما ينزل على البطل */
+@media (max-height:520px){
+  #ui[data-screen=game] #toasts{display:flex;flex-direction:row;justify-content:center;align-items:flex-start;width:min(92vw,620px)}
+  #ui[data-screen=game] .toast{min-width:0;font-size:13px;padding:4px 9px 5px}
+}
 @keyframes tin{from{opacity:0;transform:translateY(-8px)}}
 
 /* الدكان */
@@ -440,7 +447,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .tips canvas{flex:none;width:80px;height:64px;background:#2e2a47}
 .tips b{font:800 23px/1 var(--px);color:var(--gold)}
 .tips p{font-size:13.5px;line-height:1.4;color:var(--l)}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:0;border:3px solid var(--k)}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border:3px solid var(--k)}
 .tabs button{min-height:48px;padding:0 6px 3px;border:0;background:var(--k);color:var(--g);font:700 24px/1 var(--px)}
 .tabs button[aria-selected=true]{background:var(--gold);color:var(--k);font-weight:800}
 .rows{display:grid;gap:3px;align-content:start;min-height:120px;max-height:min(46vh,340px);overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y;counter-reset:r}
@@ -450,6 +457,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .rows li span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 0}
 .rows li b{flex:none;font:700 21px/1 var(--px);color:var(--x);padding-bottom:3px}
 .rows li.me{box-shadow:inset 0 0 0 2px var(--gold)}
+.rows.plain li::before{content:none}.rows.plain li{counter-increment:none;padding-inline:10px}.rows.plain li.none b{font:700 14px/1 var(--tx);color:var(--g);padding-bottom:0}.rows.plain li:nth-child(5){margin-top:6px}
 .rows li.me span{color:var(--y)}
 #bdState{text-align:center;font-size:15px;font-weight:700;color:var(--l);padding:18px 4px}
 #cfText{text-align:center;font:700 26px/1.2 var(--px);padding:4px 0 6px}
@@ -459,6 +467,10 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
   #shPause>.panel{max-width:560px}
   .opts{grid-template-columns:1fr 1fr}
   .psb{grid-template-columns:1fr 1fr}
+}
+/* أصغر الجوالات: ثمان خيارات لازم تدخل مع أزرار الاستراحة بدون سحب */
+@media (max-height:340px),(orientation:portrait) and (max-height:600px){
+  .opts{gap:4px}.opt{min-height:37px;font-size:15px}.opt b{font-size:19px;padding:2px 6px 4px}
 }
 @media (max-height:520px){
   .sheet>.panel{gap:7px;padding:10px 14px 8px}
@@ -628,6 +640,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
           <div class="picker mini" id="pickOver" role="radiogroup" aria-label="بطلك للجولة الجاية"></div>
           <div class="row2" id="ovBtns">
             <button class="btn gold" id="bAgain" type="button" hidden>مرة ثانية</button>
+            <button class="btn" id="bShareRes" type="button">شارك</button>
             <button class="btn" id="bMenu" type="button" data-snd="back">القائمة</button>
           </div>
         </div>
@@ -674,6 +687,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
         <div class="tabs" role="tablist">
           <button type="button" role="tab" id="tabSolo" data-kind="solo" aria-selected="true">لحالك</button>
           <button type="button" role="tab" id="tabTeam" data-kind="team" aria-selected="false">مع الربع</button>
+          <button type="button" role="tab" id="tabMe" data-kind="me" aria-selected="false">أنت</button>
         </div>
         <ol class="rows" id="bdRows" hidden></ol>
         <p id="bdState" role="status">نجيب الأسماء…</p>
