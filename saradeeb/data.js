@@ -19,7 +19,7 @@ const heroes = {
   archer: {
     name: 'الرامي', blurb: 'سهامه سريعة ويصيد من بعيد', sprite: 'archer', hp: 90, speed: 72,
     atk: { kind: 'proj', proj: 'arrow', dmg: 16, speed: 250, cd: 0.34, range: 190, r: 3 },
-    sp: { name: 'وابل', desc: 'مروحة من ٧ سهام تخترق', cd: 7, count: 7, dmg: 14, pierce: 1, spread: 0.84 },
+    sp: { name: 'وابل', desc: 'مروحة من 7 سهام تخترق', cd: 7, count: 7, dmg: 14, pierce: 1, spread: 0.84 },
     bars: { hp: 2, dmg: 3, range: 5 }
   },
   mage: {
@@ -130,7 +130,7 @@ const up = (name, val, desc, extra) => Object.assign({ name, icon: '', base: PRI
 const upgrades = {
   dmg: up('قوة الضربة', { common: 12, rare: 20, epic: 32 }, v => `ضربتك أقوى ${v}%`),
   haste: up('يد سريعة', { common: 10, rare: 16, epic: 26 }, v => `تضرب أسرع ${v}%`, { cap: 100 }),
-  heart: up('قلب أكبر', { common: 20, rare: 35, epic: 60 }, v => `صحتك القصوى +${v} وتتعالج بقدرها`),
+  heart: up('قلب أكبر', { common: 20, rare: 35, epic: 60 }, v => `صحتك القصوى ⁦+${v}⁩ وتتعالج بقدرها`),
   swift: up('خفّة', { common: 6, rare: 10, epic: 16 }, v => `تمشي أسرع ${v}%`, { cap: 60 }),
   crit: up('ضربة قاضية', { common: 6, rare: 10, epic: 16 }, v => `فرصة ${v}% إن ضربتك تصير دبل`, { cap: 60 }),
   leech: up('مصّاص', { common: 3, rare: 5, epic: 8 }, v => `ترجّع ${v}% من ضربتك صحة`),
@@ -139,13 +139,13 @@ const upgrades = {
     : hero === 'mage' ? (v > 1 ? 'كرتين نار زايدة بنص الضرر' : 'كرة نار زايدة بنص الضرر')
     : hero === 'healer' ? (v > 1 ? 'شعاعين زايدين بنص الضرر' : 'شعاع زايد بنص الضرر')
     : (v > 1 ? 'سهمين زايدين بنص الضرر' : 'سهم زايد بنص الضرر'), { cap: 3 }),
-  pierce: up('اختراق', { common: 1, rare: 2, epic: 3 }, (v, hero) => hero === 'knight' ? `سيفك أطول +${v * 5}`
+  pierce: up('اختراق', { common: 1, rare: 2, epic: 3 }, (v, hero) => hero === 'knight' ? `سيفك أطول ⁦+${v * 5}⁩`
     : hero === 'mage' ? `انفجار كرتك أوسع ${v * 30}%`
     : hero === 'healer' ? (v > 1 ? `شعاعك يلحق ${v} وحوش زيادة` : 'شعاعك يلحق وحش ثاني بعد الأول')
     : (v > 1 ? `سهمك يخترق ${v} وحوش زيادة` : 'سهمك يخترق وحش زيادة')),
   thorns: up('درع الشوك', { common: 3, rare: 5, epic: 8 }, v => `اللي يضربك من قريب ياخذ ${v}× ضربتك`),
   cdr: up('قدرة أسرع', { common: 8, rare: 13, epic: 20 }, v => `قدرتك الخاصة ترجع أسرع ${v}%`, { cap: 40 }),
-  luck: up('حظ', { common: 10, rare: 16, epic: 25 }, v => `ذهبك +${v}% وتلقط من أبعد`, { cap: 60 }),
+  luck: up('حظ', { common: 10, rare: 16, epic: 25 }, v => `ذهبك ⁦+${v}%⁩ وتلقط من أبعد`, { cap: 60 }),
   regen: up('تجدّد', { common: 0.6, rare: 1, epic: 1.6 }, v => `صحتك تزيد ${v} كل ثانية`),
   chain: up('صاعقة', { common: 12, rare: 20, epic: 30 }, v => `فرصة ${v}% إن ضربتك تنط على وحشين جنبه`, { cap: 100 }),
   burn: up('نار', { common: 40, rare: 65, epic: 100 }, v => `ضربتك تحرق الوحش ${v}% زيادة على ثانيتين`),

@@ -20,7 +20,7 @@ function loadProfile() {
   if (!/^[a-z0-9]{6,24}$/.test(p.pid || '')) p.pid = rid(12);
   if (typeof p.name !== 'string' || !p.name.trim()) p.name = 'بطل' + Math.floor(10 + Math.random() * 90);
   if (!D.heroes[p.hero]) p.hero = 'knight';
-  p.opts = Object.assign({ sfx: true, music: true, shake: true, autoAim: true, autoFire: touchDev }, p.opts);
+  p.opts = Object.assign({ sfx: true, music: true, shake: true, vibe: true, autoAim: true, autoFire: touchDev, stickFix: false, full: touchDev }, p.opts);
   p.best = Object.assign({ wave: 0, byHero: {} }, p.best);
   p.stats = Object.assign({ runs: 0, kills: 0, gold: 0 }, p.stats);
   return p;
@@ -29,7 +29,14 @@ const prof = loadProfile();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(prof)); } catch (e) { /* خاص/ممتلي */ } }
 let triedCode = '';
 function rejoinInfo() { const r = prof.run; return r && r.code && !r.gone && Date.now() - r.at < 180000 ? { code: r.code } : null; }
-function pushProfile() { UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, rejoin: sim ? null : rejoinInfo() }); }
+function pushProfile() { UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, stats: prof.stats, rejoin: sim ? null : rejoinInfo() }); }
+/* اهتزاز الجوال: ضربة قصيرة لما تنضرب، ونبضتين لما تطيح، وطويلة لما يطلع الزعيم */
+let buzzAt = 0;
+function buzz(p, gap) {
+  if (!prof.opts.vibe || typeof navigator.vibrate !== 'function') return;
+  const t = performance.now(); if (gap && t - buzzAt < gap) return;
+  buzzAt = t; try { navigator.vibrate(p); } catch (e) { /* ممنوع قبل أول لمسة */ }
+}
 function applyAudio() { Audio.set({ sfx: prof.opts.sfx ? 0.8 : 0, music: prof.opts.music ? 0.35 : 0 }); }
 
 /* ------------------------------------------------------------------ الحالة */
@@ -245,13 +252,14 @@ function onFx(list) {
   for (const f of list) {
     switch (f.type) {
       case 'wave':
-        if (f.boss) { const b = D.monsters[D.bossIds[((f.n / 5 - 1) | 0) % 4]]; UI.banner(say('boss'), say('bossSub', { name: b ? b.name : '' }), 'boss'); }
+        if (f.boss) { const b = D.monsters[D.bossIds[((f.n / 5 - 1) | 0) % 4]]; UI.banner(say('boss'), say('bossSub', { name: b ? b.name : '' }), 'boss'); buzz(180); }
         else UI.banner(say('wave', { n: f.n }), say('waveSub'), 'wave');
         break;
       case 'clear': UI.banner(say(solo ? 'clearSolo' : 'clear', { n: f.n }), '', 'good'); break;
       case 'descend': { const th = D.themes[(f.depth - 1) % D.themes.length]; UI.banner(say('floor', { n: f.depth }), th ? th.name : '', 'floor'); break; }
+      case 'hurt': if (f.slot === sim.mySlot) buzz(25, 220); break;
       case 'down':
-        if (f.slot === sim.mySlot) { saveRun(); if (!solo && sim.players.some(q => q && q.slot !== sim.mySlot && q.conn && !q.down && !q.afk)) UI.toast(say('down'), 'bad'); }
+        if (f.slot === sim.mySlot) { buzz([90, 60, 90]); saveRun(); if (!solo && sim.players.some(q => q && q.slot !== sim.mySlot && q.conn && !q.down && !q.afk)) UI.toast(say('down'), 'bad'); }
         else if (!sim.me.down) UI.toast(say('mateDown', { name: mateName(f.slot) }), 'bad');
         break;
       case 'revive':

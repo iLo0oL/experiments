@@ -23,14 +23,16 @@ const HERO_FB = {
 };
 const EMOTE_FB = ['تعال!', 'شكراً', 'يلا', 'انتبه'];
 const RARITY = { common: 'عادي', rare: 'نادر', epic: 'أسطوري' };
-const OPTS = [['sfx', 'الأصوات'], ['music', 'الموسيقى'], ['shake', 'اهتزاز الشاشة'], ['autoAim', 'تصويب تلقائي'], ['autoFire', 'ضرب تلقائي']];
+const OPTS = [['sfx', 'الأصوات'], ['music', 'الموسيقى'], ['shake', 'اهتزاز الشاشة'], ['vibe', 'اهتزاز الجوال'], ['autoAim', 'تصويب تلقائي'], ['autoFire', 'ضرب تلقائي'], ['stickFix', 'دائرة التحريك بالزاوية'], ['full', 'ملء الشاشة']];
 const T = {
   badCode: 'اكتب رقم الغرفة، خمس أرقام', poor: 'ذهبك ما يكفي', copied: 'نسخنا الرقم', copyFail: 'ما قدرنا ننسخ، اكتبه بيدك',
   slotWait: 'ننتظر لاعب…', you: 'أنت', lag: 'الاتصال بطيء شوي', recon: 'النت ضعيف، نحاول نرجّعك…',
   down: 'طاح', gone: 'انقطع', afk: 'غايب', dnCoop: 'خلّ أحد يوقف جنبك يقوّمك', dnRev: 'ربعك يقوّمك، اصبر…', dnSolo: 'لحظة…',
   bdLoad: 'نجيب الأسماء…', bdErr: 'ما قدرنا نجيب القائمة، جرّب بعدين', bdEmpty: 'محد لعب هالأسبوع، كن الأول!',
   leaveCoop: 'تطلع من الغرفة؟', leaveSolo: 'تطلع من الجولة؟', on: 'شغّال', off: 'طافي', wave: 'الموجة',
-  ready: 'جاهز', readyOn: 'جاهز ✓', sold: 'اشتريت'
+  ready: 'جاهز', readyOn: 'جاهز ✓', sold: 'اشتريت',
+  stRuns: 'جولات لعبتها', stKills: 'وحوش قتلتها', stGold: 'ذهب جمعته', stNone: 'ما لعبت فيه', saved: 'نزّلنا الصورة عندك',
+  shareRes: 'وصلت الموجة {n} في سراديب! تقدر تعدّيني؟'
 };
 const data = () => SRD.Data || {};
 const heroIds = () => { const d = data(); return d.heroIds && d.heroIds.length ? d.heroIds : Object.keys(HERO_FB); };
@@ -40,7 +42,7 @@ const say = (k, fb) => { const d = data(); return (d.str && d.str[k]) || fb; };
 
 /* ------------------------------------------------------------------ الحالة */
 const st = {
-  cb: null, screen: 'menu', prof: { name: '', hero: 'knight', opts: {}, best: null, rejoin: null },
+  cb: null, screen: 'menu', prof: { name: '', hero: 'knight', opts: {}, best: null, stats: null, rejoin: null }, over: null, homeKey: '',
   hud: {}, shop: {}, lobby: {}, coop: false, shopOpen: false, shopMax: 25, shopSec: -1,
   pauseOpen: false, sheetMode: 'pause', bdKind: 'solo', usedL: false, usedR: false, pulsed: false, tick: 0, slot: 0,
   bannerT: 0, unlocked: false
@@ -206,6 +208,7 @@ function profile(p) {
   if (p.hero) pr.hero = p.hero;
   if (p.opts) pr.opts = Object.assign({}, p.opts);
   if ('best' in p) pr.best = p.best;
+  if ('stats' in p) pr.stats = p.stats;
   if ('rejoin' in p) pr.rejoin = p.rejoin;
   if (doc.activeElement !== E.inName && E.inName.value !== pr.name) E.inName.value = pr.name;
   const bw = pr.best && num(pr.best.wave);
@@ -252,7 +255,7 @@ function screen(name) {
   if (!g && prev === 'game') st.shop = {};   // دكان الجولة اللي راحت ما يرجع يفتح
   if (!g) { hid(E.shop, true); st.shopOpen = false; hid(E.downed, true); hid(E.banner, true); hid(E.ghostL, true); hid(E.ghostR, true); }
   else { hud(st.hud); if (st.shop && st.shop.open) shop(st.shop); }
-  syncPickers(); refit(); placeTop();
+  syncPickers(); refit(); placeTop(); syncHome();
 }
 function connecting(c) {
   c = c || {};
@@ -294,7 +297,7 @@ function floorName(depth, name) {
   return d > 0 && th && th.length ? th[(d - 1) % th.length].name : d > 0 ? 'الطابق ' + d : '-';
 }
 function over(o) {
-  o = o || {};
+  o = o || {}; st.over = o;
   tx(E.ovWave, num(o.wave)); tx(E.ovFloor, floorName(o.depth, o.floorName)); tx(E.ovKills, num(o.kills)); tx(E.ovGold, num(o.gold)); tx(E.ovTime, mmss(o.time));
   hid(E.ovNew, !o.isBest);
   const best = num(o.best && typeof o.best === 'object' ? o.best.wave : o.best);
@@ -321,12 +324,52 @@ function over(o) {
   syncPickers();
 }
 
+/* صورة النتيجة: كرت مربع فيه الموجة والبطل، يتشارك كملف أو ينزل على الجهاز */
+function resultCard(o) {
+  const W = 1080, cv = mk('canvas'); cv.width = cv.height = W;
+  const g = cv.getContext('2d'), px = 'Handjet, Tajawal, sans-serif', tx2 = 'Tajawal, sans-serif';
+  g.fillStyle = '#181425'; g.fillRect(0, 0, W, W);
+  g.fillStyle = '#211d33';
+  for (let r = 0; r * 60 < W; r++) for (let x = (r & 1 ? -60 : 0); x < W; x += 120) g.fillRect(x + 3, r * 60 + 3, 114, 54);
+  g.fillStyle = '#feae34'; g.fillRect(0, 0, W, 16); g.fillRect(0, W - 16, W, 16); g.fillRect(0, 0, 16, W); g.fillRect(W - 16, 0, 16, W);
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; try { g.direction = 'rtl'; } catch (e) { /* قديم */ }
+  const text = (s, y, font, col, sh) => { g.font = font; if (sh) { g.fillStyle = sh; g.fillText(s, W / 2, y + 10); } g.fillStyle = col; g.fillText(s, W / 2, y); };
+  text('سراديب', 200, '900 190px ' + px, '#feae34', '#b86f50');
+  text('وصلت الموجة', 300, '700 56px ' + tx2, '#c0cbdc');
+  text(String(Math.round(num(o.wave))), 560, '900 300px ' + px, '#fee761', '#f77622');
+  const hero = heroId(st.prof.hero), hc = heroCv(null, hero, mySlot(), false);
+  if (hc.width && hc.height) {
+    const k = Math.floor(250 / hc.height) || 1; g.imageSmoothingEnabled = false;
+    g.drawImage(hc, Math.round(W / 2 - hc.width * k / 2), 610, hc.width * k, hc.height * k);
+  }
+  text((st.prof.name || 'لاعب') + ' · ' + heroOf(hero).name, 930, '800 64px ' + tx2, '#ffffff');
+  text(floorName(o.depth, o.floorName) + '  ·  ' + Math.round(num(o.kills)) + ' وحش  ·  ' + mmss(o.time), 1000, '700 44px ' + tx2, '#c0cbdc');
+  g.direction = 'ltr'; text(location.host + location.pathname.replace(/\/(index\.html)?$/, ''), 1048, '700 30px ' + tx2, '#8b9bb4');
+  return cv;
+}
+function shareResult() {
+  const o = st.over; if (!o) return;
+  let cv; try { cv = resultCard(o); } catch (e) { return; }
+  const msg = T.shareRes.replace('{n}', Math.round(num(o.wave))) + ' ' + location.origin + location.pathname;
+  cv.toBlob(b => {
+    if (!b) return;
+    try {
+      const f = typeof File === 'function' ? new File([b], 'saradeeb.png', { type: 'image/png' }) : null;
+      if (f && navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], text: msg }).catch(() => {}); return; }
+    } catch (e) { /* ننزلها بدل المشاركة */ }
+    const a = mk('a'), u = URL.createObjectURL(b); a.href = u; a.download = 'saradeeb.png'; doc.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 8000); toast(T.saved, 'good');
+  }, 'image/png');
+}
+
 /* ------------------------------------------------------------------ أبطال الأسبوع */
 function board(b) {
   b = b || {};
+  if (st.bdKind === 'me' && b.kind !== 'me') return;   /* رد السيرفر وصل بعد ما فتح تبويب «أنت» */
   if (b.kind === 'solo' || b.kind === 'team') st.bdKind = b.kind;
   E.tabSolo.setAttribute('aria-selected', st.bdKind === 'solo' ? 'true' : 'false');
   E.tabTeam.setAttribute('aria-selected', st.bdKind === 'team' ? 'true' : 'false');
+  E.tabMe.setAttribute('aria-selected', 'false'); cls(E.bdRows, 'plain', false);
   const rows = Array.isArray(b.rows) ? b.rows : [], state = b.state || (rows.length ? 'ok' : 'loading');
   const ok = state === 'ok' && rows.length > 0;
   hid(E.bdRows, !ok); hid(E.bdState, ok);
@@ -339,12 +382,39 @@ function board(b) {
     E.bdRows.appendChild(li);
   }
 }
+function myStats() {
+  const p = st.prof, by = (p.best && p.best.byHero) || {}, s = p.stats || {};
+  st.bdKind = 'me';
+  E.tabSolo.setAttribute('aria-selected', 'false'); E.tabTeam.setAttribute('aria-selected', 'false'); E.tabMe.setAttribute('aria-selected', 'true');
+  hid(E.bdRows, false); hid(E.bdState, true); cls(E.bdRows, 'plain', true); E.bdRows.textContent = '';
+  const row = (label, val, isNum) => { const li = mk('li'); li.appendChild(mk('span', '', label)); li.appendChild(mk('b', isNum ? 'num' : '', val)); E.bdRows.appendChild(li); return li; };
+  for (const id of heroIds()) {
+    const w = Math.round(num(by[id])), li = row(heroOf(id).name, w ? '' : T.stNone, false);
+    if (w) { li.lastChild.textContent = T.wave + ' '; li.lastChild.appendChild(mk('span', 'num', w)); } else li.classList.add('none');
+  }
+  row(T.stRuns, Math.round(num(s.runs)), true); row(T.stKills, Math.round(num(s.kills)), true); row(T.stGold, Math.round(num(s.gold)), true);
+}
 function openBoard(kind) {
+  if (kind === 'me') { hid(E.shBoard, false); myStats(); return; }
   st.bdKind = kind === 'team' ? 'team' : 'solo';
   board({ kind: st.bdKind, rows: [], state: 'loading' }); hid(E.shBoard, false); act('board', { kind: st.bdKind });
 }
 
 /* ------------------------------------------------------------------ الإعدادات والاستراحة والتأكيد */
+const touchy = () => { try { return navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } };
+const fsEl = () => doc.fullscreenElement || doc.webkitFullscreenElement || null;
+const fsOk = () => { const r = doc.documentElement; return !!(r.requestFullscreen || r.webkitRequestFullscreen) && doc.fullscreenEnabled !== false; };
+const OPT_OK = { vibe: () => typeof navigator.vibrate === 'function' && touchy(), stickFix: touchy, full: fsOk };
+/* لازم تنادى من داخل ضغطة المستخدم نفسها، المتصفح يرفضها غير كذا */
+function setFull(on) {
+  try {
+    const r = doc.documentElement; let p = null;
+    if (on && !fsEl()) p = r.requestFullscreen ? r.requestFullscreen({ navigationUI: 'hide' }) : r.webkitRequestFullscreen();
+    else if (!on && fsEl()) p = doc.exitFullscreen ? doc.exitFullscreen() : doc.webkitExitFullscreen();
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) { /* المتصفح ما يسمح */ }
+}
+function autoFull() { if (st.prof.opts && st.prof.opts.full && fsOk()) setFull(true); }
 function syncOpts() {
   const o = st.prof.opts || {};
   for (const b of E.optList.children) {
@@ -355,6 +425,7 @@ function syncOpts() {
 function buildOpts() {
   E.optList.textContent = '';
   for (const [k, label] of OPTS) {
+    if (OPT_OK[k] && !OPT_OK[k]()) continue;
     const b = mk('button', 'opt'); b.type = 'button'; b.dataset.k = k; b.setAttribute('role', 'switch');
     b.appendChild(mk('span', '', label)); b.appendChild(mk('b', '', T.off)); E.optList.appendChild(b);
   }
@@ -402,7 +473,7 @@ function placeTop() {
   /* فوق تحت الشريط على طول: نص الشاشة للبطل والوحوش، ما نغطيه */
   const bt = under(W >= 700 ? W * 0.6 : W) + 8;
   E.banner.style.top = bt + 'px';
-  E.toasts.style.top = (E.banner.hidden ? under(Math.min(W * 0.92, 430)) : bt + E.banner.offsetHeight) + 8 + 'px';
+  E.toasts.style.top = (E.banner.hidden ? under(Math.min(W * 0.92, innerHeight <= 520 ? 620 : 430)) : bt + E.banner.offsetHeight) + 8 + 'px';
 }
 function hud(h) {
   h = h || {}; st.hud = h;
@@ -470,7 +541,8 @@ function hud(h) {
   /* تلميحات أول مرة */
   if (!h.firstRun || wave > 1) { st.usedL = st.usedR = false; }
   const gh = play && !!h.firstRun && wave <= 1 && (phase === 'wave' || phase === 'intro') && inp.touch && !st.shopOpen && !st.pauseOpen && !h.down;
-  hid(E.ghostL, !(gh && !st.usedL)); hid(E.ghostR, !(gh && !st.usedR));
+  hid(E.ghostL, !(gh && !st.usedL && !fixOn())); hid(E.ghostR, !(gh && !st.usedR));
+  syncHome();
 }
 
 /* ------------------------------------------------------------------ الدكان */
@@ -604,7 +676,19 @@ function showStick(s) {
   el.lastElementChild.style.transform = 'translate(' + Math.round(s.dx * SR) + 'px,' + Math.round(s.dy * SR) + 'px)';
   if (el.hidden) el.hidden = false;
 }
-function dropStick(s) { s.id = null; s.dx = s.dy = s.len = s.ax = s.ay = 0; if (s.el && !s.el.hidden) s.el.hidden = true; }
+function dropStick(s) { s.id = null; s.dx = s.dy = s.len = s.ax = s.ay = 0; if (s === stL && wantHome()) { syncHome(true); return; } if (s.el && !s.el.hidden) s.el.hidden = true; if (s === stL) st.homeKey = ''; }
+/* خيار «دائرة التحريك بالزاوية»: القاعدة ظاهرة دايم تحت يسار، وأي لمسة بالنص اليسار تحركها */
+const fixOn = () => !!(st.prof.opts && st.prof.opts.stickFix);
+const wantHome = () => fixOn() && mode === 'touch' && st.screen === 'game' && !st.shopOpen && !st.pauseOpen;
+const homeXY = () => ({ x: Math.max(96, Math.round(innerWidth * 0.14)), y: innerHeight - Math.max(96, Math.round(innerHeight * 0.24)) });
+function syncHome(force) {
+  if (stL.id !== null || !stL.el) return;
+  const key = wantHome() ? innerWidth + 'x' + innerHeight : '';
+  if (key === st.homeKey && !force) return;
+  st.homeKey = key;
+  if (key) { const h = homeXY(); stL.ox = h.x; stL.oy = h.y; stL.dx = stL.dy = stL.len = 0; showStick(stL); }
+  else if (!stL.el.hidden) stL.el.hidden = true;
+}
 function moveStick(s, x, y) {
   /* القاعدة ثابتة مكان أول ضغطة وما تلحق الإصبع: الرأس يوقف عند حد الدائرة، والاتجاه يكمل لو الإصبع أبعد منها.
      لو الضغطة قريبة من حافة الشاشة يقصر المدى ناحية الحافة، عشان توصل السرعة الكاملة قبل ما يطلع الإصبع من الشاشة. */
@@ -633,10 +717,12 @@ function padDown(e) {
   setMode('touch');
   const s = e.clientX < innerWidth / 2 ? stL : stR;
   if (s.id !== null) { e.preventDefault(); return; }
-  s.id = e.pointerId; s.ox = e.clientX; s.oy = e.clientY; s.dx = s.dy = s.len = s.ax = s.ay = 0;
+  const home = s === stL && fixOn() ? homeXY() : null;
+  s.id = e.pointerId; s.ox = home ? home.x : e.clientX; s.oy = home ? home.y : e.clientY; s.dx = s.dy = s.len = s.ax = s.ay = 0;
   if (s === stL) { st.usedL = true; hid(E.ghostL, true); } else { st.usedR = true; hid(E.ghostR, true); fireTap(); }
   try { E.pad.setPointerCapture(e.pointerId); } catch (err) { /* */ }
-  showStick(s); e.preventDefault();
+  if (home) moveStick(s, e.clientX, e.clientY); else showStick(s);
+  e.preventDefault();
 }
 function ptrMove(e) {
   if (e.pointerType === 'mouse') {
@@ -752,7 +838,7 @@ function setup() {
   for (const el of doc.querySelectorAll('[id]')) E[el.id] = el;
   stL.el = E.stickL; stR.el = E.stickR;
   const on = (id, fn) => E[id].addEventListener('click', fn);
-  const play = a => () => { commitName(); act(a); };
+  const play = a => () => { commitName(); autoFull(); act(a); };
 
   buildPicker(E.pickMenu, false); buildPicker(E.pickLobby, true); buildPicker(E.pickOver, true); buildOpts();
   heroCv(E.cnSpr, st.prof.hero, 0, true);
@@ -771,13 +857,13 @@ function setup() {
   E.inName.addEventListener('change', commitName); E.inName.addEventListener('blur', commitName);
   on('bHow', () => hid(E.shHow, false)); on('bHowClose', () => hid(E.shHow, true));
   on('bSet', () => sheetPause('settings', true)); on('bSetClose', () => sheetPause('settings', false));
-  on('bBoard', () => openBoard(st.bdKind)); on('bBoardClose', () => hid(E.shBoard, true));
-  on('tabSolo', () => openBoard('solo')); on('tabTeam', () => openBoard('team'));
+  on('bBoard', () => openBoard(st.bdKind === 'me' ? 'solo' : st.bdKind)); on('bBoardClose', () => hid(E.shBoard, true));
+  on('tabSolo', () => openBoard('solo')); on('tabTeam', () => openBoard('team')); on('tabMe', () => openBoard('me'));
   for (const box of [E.pickMenu, E.pickLobby, E.pickOver]) box.addEventListener('click', e => { const b = e.target.closest('.hcard'); if (b) pickHero(b.dataset.hero); });
   /* الاتصال والغرفة والنهاية */
-  on('bCancel', () => act('leave')); on('bStart', () => act('start')); on('bLobLeave', () => act('leave'));
+  on('bCancel', () => act('leave')); on('bStart', () => { autoFull(); act('start'); }); on('bLobLeave', () => act('leave'));
   on('bCopy', copyCode); on('bShare', () => act('share'));
-  on('bAgain', () => act('again')); on('bMenu', () => act('leave'));
+  on('bAgain', () => { autoFull(); act('again'); }); on('bMenu', () => act('leave')); on('bShareRes', shareResult);
   /* داخل اللعبة */
   on('bPause', askPause); on('bResume', askResume); on('bLeave', confirmLeave);
   on('cfYes', () => { hid(E.shConfirm, true); sheetPause('pause', false); act('leave'); });
@@ -787,7 +873,7 @@ function setup() {
   E.optList.addEventListener('click', e => {
     const b = e.target.closest('.opt'); if (!b) return;
     const k = b.dataset.k, o = st.prof.opts || (st.prof.opts = {}), v = !o[k];
-    o[k] = v; syncOpts(); act('opt', { k, v });
+    o[k] = v; syncOpts(); if (k === 'full') setFull(v); if (k === 'stickFix') syncHome(true); act('opt', { k, v });
   });
   E.shCards.addEventListener('click', e => { const b = e.target.closest('.card'); if (b) clickCard(b); });
   on('bPotion', () => clickPrice(E.bPotion, num(st.shop.potionPrice, 20), 'potion'));
