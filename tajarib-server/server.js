@@ -94,7 +94,7 @@ const routes = [];
 const route = (method, path, fn) => routes.push({ method, re: new RegExp('^' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), fn });
 
 route('GET', '/', async () => ({ ok: true, app: 'تجارب', msg: 'السيرفر شغّال' }));
-route('GET', '/health', async () => { await q('select 1'); return { ok: true }; });
+route('GET', '/health', async () => { await q('select 1'); return { ok: true, relay: relay ? relay.info() : null }; });
 
 /* ---------- المستندات ---------- */
 const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
@@ -757,6 +757,10 @@ const server = http.createServer(async (req, res) => {
   try { const body = ['POST', 'PATCH', 'DELETE'].includes(req.method) ? await readBody(req) : {}; send(res, 200, await r.fn(req, body, r.re.exec(url.pathname).groups || {}, url), origin); }
   catch (e) { if (e instanceof HttpError) return send(res, e.status, { error: e.code }, origin); console.error(e); send(res, 500, { error: 'server' }, origin); }
 });
+
+/* ناقل رسائل الألعاب الأونلاين (wss://…/mqtt). لو ما اشتغل لأي سبب، باقي السيرفر يكمل عادي */
+let relay = null;
+try { relay = require('./relay').attach(server, { origins: ORIGINS }); } catch (e) { console.error('relay', e.message); }
 
 async function cleanupTick() {
   try { await q('delete from docs where last_read < $1', [now() - 400 * 864e5]); await q('delete from reminders where day < $1', [addDaysISO(todayISO(), -30)]); await q('delete from bookings where starts < $1', [now() - 400 * 864e5]); await q('delete from scores where created_at < $1', [now() - 60 * 864e5]); await q('delete from maps where likes=0 and plays<3 and created_at < $1', [now() - 365 * 864e5]); } catch (e) { console.error('cleanup', e.message); }

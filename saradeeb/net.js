@@ -3,11 +3,15 @@
    الناقل ما يعيد الاتصال من نفسه: إذا طاح الخط يقول 'lost' ويوقف، و session.js هو اللي يقرر. */
 (() => {
 const SRD = (globalThis.SRD = globalThis.SRD || {});
+/* ترتيب القائمة ثابت: أول خانة برقم الغرفة = موقع السيرفر هنا + 1، فالجديد ينضاف بالآخر بس.
+   الأخير سيرفرنا الخاص (tajarib-server/relay.js) وهو اللي نجربه أول؛ العامة احتياط لو ما رد. */
 const BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
   'wss://broker.hivemq.com:8884/mqtt',
-  'wss://test.mosquitto.org:8081/mqtt'
+  'wss://test.mosquitto.org:8081/mqtt',
+  'wss://experiments-production-0455.up.railway.app/mqtt'
 ];
+const OWN = 3;
 
 class MiniMQTT {
   constructor(url, opts) {
@@ -92,7 +96,9 @@ class MiniMQTT {
 }
 
 function createBus(o) {
-  const list = o && o.brokers && o.brokers.length ? o.brokers.slice() : BROKERS;
+  const custom = !!(o && o.brokers && o.brokers.length);
+  const list = custom ? o.brokers.slice() : BROKERS;
+  const first = o && o.first !== undefined ? o.first | 0 : custom ? 0 : OWN;
   let c = null, gen = 0;
   const bus = {
     onmsg: null, onstatus: null, brokers: list,
@@ -100,7 +106,7 @@ function createBus(o) {
       const my = ++gen;
       if (c) { const old = c; c = null; old.close(); }
       const one = opt.brokerIndex !== null && opt.brokerIndex !== undefined;
-      const idx = one ? [Math.max(0, Math.min(list.length - 1, opt.brokerIndex | 0))] : list.map((_, i) => i);
+      const idx = one ? [Math.max(0, Math.min(list.length - 1, opt.brokerIndex | 0))] : [first].concat(list.map((_, i) => i).filter(i => i !== first));
       return (async () => {
         for (const i of idx) {
           const k = new MiniMQTT(list[i], {
@@ -125,5 +131,5 @@ function createBus(o) {
   return bus;
 }
 
-SRD.Net = { createBus, BROKERS };
+SRD.Net = { createBus, BROKERS, OWN };
 })();
