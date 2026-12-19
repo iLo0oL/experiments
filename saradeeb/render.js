@@ -367,6 +367,24 @@ function drawHero(g, a) {
   if (s) drawB(g, name, frame, x, y + 5, o); else Art.draw(g, name, 0, x, y + 5, o);
   a.h = s ? s.h : 18;
 }
+/* الصقر المرافق: يدور فوق صاحبه، وصقري أنا ينقضّ على هدفه ويرجع */
+function falcons(g) {
+  if (!info('falcon')) return;
+  const dive = (Data.rules && Data.rules.falconDive) || 0.36;
+  for (let i = 0; i < nAct; i++) {
+    const a = acts[i], h = a.o; if (a.k !== 2 || !h.falcon || h.conn === false || h.shopping) continue;
+    const an = clock * 2.4 + (h.slot & 3) * 1.6;
+    let x = a.x + Math.cos(an) * 17, y = a.yy - 6 + Math.sin(an) * 5, flip = Math.sin(an) > 0, low = 0;
+    const d = num(h.falD, 0);
+    if (d > 0) {
+      const p = Math.sin(clamp(1 - d / dive, 0, 1) * Math.PI), tx = num(h.falX, x), ty = num(h.falY, y) - 6;
+      flip = tx < a.x; x = lerp(x, tx, p); y = lerp(y, ty, p); low = p;
+    }
+    drawC(g, 'fx_shadow', 0, x, lerp(a.yy + 7, y + 9, low), 0, 0.5, 0.28);
+    const o = ro(); o.flip = flip; o.outline = INK;
+    Art.draw(g, 'falcon', d > 0 ? 1 : Math.floor(clock * 7) & 1, x, y, o);
+  }
+}
 /* أشرطة الصحة والإيموجي فوق الكل عشان ما تتغطى */
 function bars(g) {
   for (let i = 0; i < nAct; i++) {
@@ -689,6 +707,7 @@ function draw(sim, alpha, opt) {
   }
   shadows(g); sortActs();
   for (let i = 0; i < nAct; i++) { const a = acts[i]; if (a.k === 1) drawMonster(g, a, tr); else if (a.k === 2) drawHero(g, a); else tile(g, nm(theme, 'pillar'), 0, a.x, a.yy); }
+  falcons(g);
   bars(g);
   drawProjs(g, sim.projs, alpha);
   /* نيزك الساحر يطيح على علامته */

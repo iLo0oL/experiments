@@ -26,13 +26,34 @@ function loadProfile() {
   for (let i = 0; i < D.diffs.length; i++) p.best.byDiff[i] = p.best.byDiff[i] | 0;
   p.diff = Math.max(0, Math.min(D.diffs.length - 1, p.diff | 0));
   p.stats = Object.assign({ runs: 0, kills: 0, gold: 0 }, p.stats);
+  /* كتاب الوحوش {نوع: كم قتلت} + عدادات الإنجازات + الألقاب المفتوحة + اللقب المختار */
+  if (!p.book || typeof p.book !== 'object') p.book = {};
+  p.ach = Object.assign({ boss: 0, champ: 0, revives: 0, falcon: 0 }, p.ach);
+  if (!p.ach.combos || typeof p.ach.combos !== 'object') p.ach.combos = {};
+  if (!p.titles || typeof p.titles !== 'object') p.titles = {};
+  if (!D.titleNo(p.title) || !p.titles[p.title]) p.title = '';
   return p;
 }
 const prof = loadProfile();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(prof)); } catch (e) { /* خاص/ممتلي */ } }
 let triedCode = '';
 function rejoinInfo() { const r = prof.run; return r && r.code && !r.gone && Date.now() - r.at < 180000 ? { code: r.code } : null; }
-function pushProfile() { UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, stats: prof.stats, diff: prof.diff, rejoin: sim ? null : rejoinInfo() }); }
+function titleVal(t) { let v = 0; try { v = Math.floor(+t.get(prof)) || 0; } catch (e) { v = 0; } return v; }
+const titleRows = () => D.titles.map(t => ({ id: t.id, name: t.name, desc: t.desc, need: t.need, have: Math.min(t.need, titleVal(t)), open: !!prof.titles[t.id] }));
+function pushProfile() {
+  UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, stats: prof.stats, diff: prof.diff, rejoin: sim ? null : rejoinInfo(),
+    book: prof.book, titles: titleRows(), title: prof.title });
+}
+/* نفحص الإنجازات ونفتح الألقاب الجديدة. وقت اللعب التنبيه قصير عشان ما يغطي الشاشة */
+let bookDirty = false;
+function checkTitles() {
+  const got = [];
+  for (const t of D.titles) if (!prof.titles[t.id] && titleVal(t) >= t.need) { prof.titles[t.id] = 1; got.push(t); }
+  if (!got.length) return;
+  save(); pushProfile();
+  const playing = !!sim && sim.phase !== 'over' && sim.phase !== 'lobby';
+  UI.toast((got.length === 1 ? say('title', { name: got[0].name }) : say('titles', { n: got.length })) + (playing ? '' : '. ' + say('titleHint')), 'good');
+}
 /* اهتزاز الجوال: ضربة قصيرة لما تنضرب، ونبضتين لما تطيح، وطويلة لما يطلع الزعيم */
 let buzzAt = 0;
 function buzz(p, gap) {
@@ -76,7 +97,7 @@ function ensureSession() {
   const b = qs.get('broker');
   const bus = Net.createBus(b ? { brokers: [b] } : {});
   sess = Session.create({ bus, now, wall: () => Date.now(), rand: Math.random, ver: D.VER,
-    me: { pid: prof.pid, name: prof.name, hero: prof.hero }, clock: () => (sim && !solo ? sim.T : 0) });
+    me: { pid: prof.pid, name: prof.name, hero: prof.hero, tt: D.titleNo(prof.title) }, clock: () => (sim && !solo ? sim.T : 0) });
   sess.onstate = onState; sess.onroster = onRoster; sess.onhost = onHost;
   sess.onmsg = (from, pkt, fromHost) => { if (sim && !solo) sim.onNet(from, pkt, fromHost); };
   return sess;
@@ -153,11 +174,13 @@ function endRunStats() {
   statsDone = sim.run * 1000 + visit;
   const s = sim.summary();
   prof.stats.runs++; prof.stats.kills += s.kills; prof.stats.gold += s.gold;
+  if (sim.me) prof.ach.revives += sim.me.revives | 0;
   const di = s.diff | 0, isBest = s.wave > (prof.best.byDiff[di] | 0);       /* الرقم الجديد يُحسب لكل صعوبة لحالها */
   if (isBest) prof.best.byDiff[di] = s.wave;
   if (s.wave > prof.best.wave) prof.best.wave = s.wave;
   if (s.wave > (prof.best.byHero[s.hero] || 0)) prof.best.byHero[s.hero] = s.wave;
-  save();
+  bookDirty = false; save();
+  checkTitles();
   return { s, isBest };
 }
 function isoWeek() {
@@ -234,6 +257,11 @@ function onAction(a, p) {
     case 'opt':
       prof.opts[p.k] = !!p.v; save(); applyAudio(); pushProfile();
       break;
+    case 'title':       /* ضغطة على لقب مفتوح تختاره، وضغطة ثانية عليه تشيله */
+      if (!prof.titles[p.id] || !D.titleNo(p.id)) break;
+      prof.title = prof.title === p.id ? '' : p.id; save(); pushProfile();
+      if (sess) sess.setMe({ tt: D.titleNo(prof.title) });
+      break;
     case 'emote': if (sim) sim.emote(p.i | 0); break;
     case 'share': share(); break;
     case 'board': showBoard(p.kind === 'team' ? 'team' : 'solo', p.diff); break;
@@ -275,10 +303,17 @@ function onFx(list) {
         if (f.slot === sim.mySlot) UI.toast(say(f.soul ? 'soul' : 'revived'), 'good');
         else if (sim.phase !== 'intro' && sim.phase !== 'lobby' && sim.phase !== 'over') UI.toast(say('mateUp', { name: mateName(f.slot) }), 'good');   /* جولة جديدة مو «قام» */
         break;
-      case 'join': UI.toast(say('joined', { name: f.name || mateName(f.slot) }), 'info'); break;
+      case 'join': {
+        const r = sess && sess.roster.find(q => q.slot === f.slot), tn = r ? D.titleName(r.tt) : '', name = f.name || mateName(f.slot);
+        UI.toast(tn ? say('joinedT', { name, title: tn }) : say('joined', { name }), 'info'); break;
+      }
       case 'leave': UI.toast(say('left', { name: f.name || '' }), 'info'); break;
       case 'back': UI.toast(say('back', { name: f.name || mateName(f.slot) }), 'info'); break;
-      case 'seen': { const m = D.monsters[f.mtype]; if (m && !m.boss && sim.wave > 1) UI.toast(say('seen', { name: m.name }), 'info'); break; }
+      case 'seen': {
+        const m = D.monsters[f.mtype]; if (m && !m.boss && sim.wave > 1) UI.toast(say('seen', { name: m.name }), 'info');
+        if (D.tips[f.mtype] && !(f.mtype in prof.book)) { prof.book[f.mtype] = 0; bookDirty = true; checkTitles(); }
+        break;
+      }
       case 'bossphase': { const m = D.monsters[f.id]; if (m) UI.toast(say('bossPhase', { name: m.name }), 'bad'); break; }
       case 'champ': {
         const k = sim.run * 1000 + sim.wave; if (k === champAt) break; champAt = k;
@@ -286,14 +321,23 @@ function onFx(list) {
         UI.toast(say(solo ? 'champSolo' : 'champ', { kind: c.name, name: m ? m.name : '' }), 'bad'); buzz(60);
         break;
       }
-      case 'kill': if (f.champ) UI.toast(say('champDead'), 'good'); else if (f.boss) { const m = D.monsters[f.mtype]; UI.toast(say('bossDead', { name: m ? m.name : '' }), 'good'); } break;
-      case 'combo': { const k = D.combos.find(c => c.id === f.id); if (k) { UI.toast(say('combo', { name: k.name, desc: k.desc }), 'good'); buzz(40); } break; }
+      case 'kill':
+        if (f.mine && D.tips[f.mtype]) {
+          prof.book[f.mtype] = (prof.book[f.mtype] | 0) + 1; bookDirty = true;
+          if (f.boss) prof.ach.boss++;
+          if (f.champ) prof.ach.champ++;
+          if (f.boss || f.champ) checkTitles();
+        }
+        if (f.champ) UI.toast(say('champDead'), 'good'); else if (f.boss) { const m = D.monsters[f.mtype]; UI.toast(say('bossDead', { name: m ? m.name : '' }), 'good'); } break;
+      case 'combo': { const k = D.combos.find(c => c.id === f.id); if (k) { UI.toast(say('combo', { name: k.name, desc: k.desc }), 'good'); buzz(40); prof.ach.combos[k.id] = 1; bookDirty = true; checkTitles(); } break; }
       case 'catchup': UI.toast(say('catchUp', { n: f.v }), 'good'); break;
       case 'restored': UI.toast(say('restored'), 'good'); break;
     }
   }
 }
 function phaseChange(ph) {
+  if (sim.me && sim.me.falcon && !prof.ach.falcon) { prof.ach.falcon = 1; bookDirty = true; checkTitles(); }
+  if (bookDirty) { bookDirty = false; save(); }
   if (ph === 'over') showOver();
   else {
     if (prevPhase === 'over' || overShown) { overShown = false; statsDone = -1; }
@@ -391,6 +435,7 @@ function raf() { if (!document.hidden) { try { frame(false); } catch (e) { conso
 function boot() {
   UI.init({ onAction });
   applyAudio(); pushProfile(); UI.screen('menu'); music('menu');
+  checkTitles();          /* لاعب قديم: ألقابه اللي استحقها قبل تنفتح له من أول مرة */
   const cv = document.getElementById('cv');
   Render.init(cv); Render.resize();
   addEventListener('resize', () => Render.resize());

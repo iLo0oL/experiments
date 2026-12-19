@@ -33,6 +33,7 @@ const T = {
   ready: 'جاهز', readyOn: 'جاهز ✓', sold: 'اشتريت',
   shopTitle: 'الدكان', free: 'ببلاش', evTake: 'اقبل', evDone: 'تم',
   diff: 'الصعوبة: ', dfBest: 'أحسن رقم: ', over: 'خلصت الجولة', stDiff: 'أعلى موجة · ',
+  tlOn: 'مختار', tlPick: 'اختر', bkNone: '؟؟؟', bkHint: 'ما قابلته للحين',
   stRuns: 'جولات لعبتها', stKills: 'وحوش قتلتها', stGold: 'ذهب جمعته', stNone: 'ما لعبت فيه', saved: 'نزّلنا الصورة عندك',
   shareRes: 'وصلت الموجة {n} في سراديب! تقدر تعدّيني؟'
 };
@@ -213,6 +214,10 @@ function profile(p) {
   if ('stats' in p) pr.stats = p.stats;
   if ('diff' in p) pr.diff = diffIx(p.diff);
   if ('rejoin' in p) pr.rejoin = p.rejoin;
+  if ('book' in p) pr.book = p.book;
+  if ('titles' in p) pr.titles = p.titles;
+  if ('title' in p) pr.title = p.title;
+  if (E.shBoard && !E.shBoard.hidden && st.bdKind === 'me') myStats();
   if (doc.activeElement !== E.inName && E.inName.value !== pr.name) E.inName.value = pr.name;
   const bw = pr.best && num(pr.best.wave);
   hid(E.mBest, !bw);
@@ -272,7 +277,7 @@ function lobby(l) {
   st.coop = true;
   tx(E.lbCode, l.code == null || l.code === '' ? '-----' : l.code);
   let sig = me + '|' + (l.isHost ? 1 : 0);
-  for (const r of roster) sig += '|' + [r.slot, r.name, r.hero, r.conn === false ? 0 : 1, r.host ? 1 : 0].join(',');
+  for (const r of roster) sig += '|' + [r.slot, r.name, r.hero, r.conn === false ? 0 : 1, r.host ? 1 : 0, num(r.tt)].join(',');
   if (E.lbSlots._sig !== sig) {
     E.lbSlots._sig = sig; E.lbSlots.textContent = '';
     const hostSlot = l.hostSlot != null ? l.hostSlot : (roster.find(r => r && r.host) || {}).slot;
@@ -281,7 +286,9 @@ function lobby(l) {
       if (!r) { li.classList.add('empty'); li.appendChild(mk('span', 'sn', T.slotWait)); E.lbSlots.appendChild(li); continue; }
       if (r.conn === false) li.classList.add('off');
       const sb = mk('span', 'sb'); sb.appendChild(heroCv(null, r.hero, s, s === me)); li.appendChild(sb);
-      const si = mk('span', 'si'); si.appendChild(mk('span', 'sn', r.name || 'لاعب')); si.appendChild(mk('small', '', r.conn === false ? T.gone : heroOf(heroId(r.hero)).name)); li.appendChild(si);
+      const si = mk('span', 'si'); si.appendChild(mk('span', 'sn', r.name || 'لاعب')); const tn = r.conn !== false && data().titleName ? data().titleName(r.tt) : '';      /* اللي له لقب: لقبه بدل اسم البطل (البطل باين من صورته) */
+      const sm = mk('small', tn ? 'tt' : '', r.conn === false ? T.gone : tn || heroOf(heroId(r.hero)).name);
+      si.appendChild(sm); li.appendChild(si);
       if (s === me) li.appendChild(mk('span', 'you', T.you));
       if (hostSlot === s || (hostSlot == null && l.isHost && s === me)) { const c = mkIcon('ic_crown', 'ui_crown', 24); c.classList.add('crown'); li.appendChild(c); }
       E.lbSlots.appendChild(li);
@@ -411,7 +418,7 @@ function board(b) {
   if (b.kind === 'solo' || b.kind === 'team') st.bdKind = b.kind;
   E.tabSolo.setAttribute('aria-selected', st.bdKind === 'solo' ? 'true' : 'false');
   E.tabTeam.setAttribute('aria-selected', st.bdKind === 'team' ? 'true' : 'false');
-  E.tabMe.setAttribute('aria-selected', 'false'); cls(E.bdRows, 'plain', false);
+  E.tabMe.setAttribute('aria-selected', 'false'); cls(E.bdRows, 'plain', false); cls(E.bdRows, 'st', false); hid(E.bdMe, true);
   const rows = Array.isArray(b.rows) ? b.rows : [], state = b.state || (rows.length ? 'ok' : 'loading');
   const ok = state === 'ok' && rows.length > 0;
   hid(E.bdRows, !ok); hid(E.bdState, ok);
@@ -428,7 +435,11 @@ function myStats() {
   const p = st.prof, by = (p.best && p.best.byHero) || {}, s = p.stats || {};
   st.bdKind = 'me';
   E.tabSolo.setAttribute('aria-selected', 'false'); E.tabTeam.setAttribute('aria-selected', 'false'); E.tabMe.setAttribute('aria-selected', 'true');
-  hid(E.bdRows, false); hid(E.bdState, true); cls(E.bdRows, 'plain', true); E.bdRows.textContent = ''; syncBoardDiffs(false);
+  const view = st.meView === 'titles' || st.meView === 'book' ? st.meView : 'stats', keep = E.bdRows._view === view ? E.bdRows.scrollTop : 0;
+  hid(E.bdRows, false); hid(E.bdState, true); cls(E.bdRows, 'plain', true); cls(E.bdRows, 'st', view === 'stats'); E.bdRows.textContent = ''; syncBoardDiffs(false);
+  hid(E.bdMe, false); E.bdRows._view = view;
+  Array.from(E.bdMe.children).forEach(b => b.setAttribute('aria-selected', b.dataset.view === view ? 'true' : 'false'));
+  if (view !== 'stats') { (view === 'titles' ? myTitles : myBook)(); E.bdRows.scrollTop = keep; return; }
   const row = (label, val, isNum) => { const li = mk('li'); li.appendChild(mk('span', '', label)); li.appendChild(mk('b', isNum ? 'num' : '', val)); E.bdRows.appendChild(li); return li; };
   for (const id of heroIds()) {
     const w = Math.round(num(by[id])), li = row(heroOf(id).name, w ? '' : T.stNone, false);
@@ -436,6 +447,36 @@ function myStats() {
   }
   diffs().forEach((d, i) => { const w = i ? bestBy(i) : 0; if (w) { const li = row(T.stDiff + d.name, T.wave + ' ', false); li.lastChild.appendChild(mk('span', 'num', w)); } });
   row(T.stRuns, Math.round(num(s.runs)), true); row(T.stKills, Math.round(num(s.kills)), true); row(T.stGold, Math.round(num(s.gold)), true);
+}
+/* ألقابك: المفتوح تضغطه تختاره (وضغطة ثانية تشيله)، والمقفول يبيّن كم باقي لك */
+function myTitles() {
+  const list = Array.isArray(st.prof.titles) ? st.prof.titles : [], cur = st.prof.title || '';
+  for (const t of list) {
+    if (!t) continue;
+    const sel = t.open && t.id === cur, li = mk('li', 'tl' + (t.open ? ' open' : '') + (sel ? ' sel' : ''));
+    const sp = mk('span'); sp.appendChild(mk('strong', '', t.name)); sp.appendChild(mk('small', '', t.desc)); li.appendChild(sp);
+    li.appendChild(mk('b', t.open ? '' : 'num', t.open ? (sel ? T.tlOn : T.tlPick) : num(t.have) + '/' + num(t.need)));
+    if (t.open) { li.dataset.id = t.id; li.tabIndex = 0; li.setAttribute('role', 'button'); li.setAttribute('aria-pressed', sel ? 'true' : 'false'); }
+    E.bdRows.appendChild(li);
+  }
+}
+/* كتاب الوحوش: اللي قابلته يبيّن بصورته ونصيحته وكم قتلت منه، والباقي علامة استفهام */
+const BK = 36;
+function myBook() {
+  const d = data(), book = st.prof.book || {}, ids = d.bookIds || [];
+  for (const id of ids) {
+    const m = d.monsters[id], known = id in book, li = mk('li', 'bk' + (known ? '' : ' none'));
+    const box = mk('i', 'bi');
+    if (known) {      /* الصغير يتكبّر مضاعفات صحيحة، والزعيم الكبير يتصغّر عشان يدخل المربع */
+      const cv = mkIcon((m.sprite || id) + '_walk', 'ui_gem', BK);
+      if (cv.width && cv.height) { let k = Math.min(BK / cv.width, BK / cv.height); if (k >= 1) k = Math.floor(k); cv.style.width = Math.round(cv.width * k) + 'px'; cv.style.height = Math.round(cv.height * k) + 'px'; }
+      box.appendChild(cv);
+    } else box.textContent = '؟';
+    li.appendChild(box);
+    const sp = mk('span'); sp.appendChild(mk('strong', '', known ? m.name : T.bkNone)); sp.appendChild(mk('small', '', known ? (d.tips[id] || '') : T.bkHint)); li.appendChild(sp);
+    if (known) li.appendChild(mk('b', 'num', Math.round(num(book[id]))));
+    E.bdRows.appendChild(li);
+  }
 }
 function openBoard(kind) {
   if (kind === 'me') { hid(E.shBoard, false); myStats(); return; }
@@ -915,6 +956,9 @@ function setup() {
   on('bSet', () => sheetPause('settings', true)); on('bSetClose', () => sheetPause('settings', false));
   on('bBoard', () => openBoard(st.bdKind === 'me' ? 'solo' : st.bdKind)); on('bBoardClose', () => hid(E.shBoard, true));
   on('tabSolo', () => openBoard('solo')); on('tabTeam', () => openBoard('team')); on('tabMe', () => openBoard('me'));
+  E.bdMe.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { st.meView = b.dataset.view; myStats(); } });
+  const pickTitle = e => { const li = e.target.closest('li.tl.open'); if (li && (e.type === 'click' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act('title', { id: li.dataset.id }); } };
+  E.bdRows.addEventListener('click', pickTitle); E.bdRows.addEventListener('keydown', pickTitle);
   for (const box of [E.pickMenu, E.pickLobby, E.pickOver]) box.addEventListener('click', e => { const b = e.target.closest('.hcard'); if (b) pickHero(b.dataset.hero); });
   /* الاتصال والغرفة والنهاية */
   on('bCancel', () => act('leave')); on('bStart', () => { autoFull(); act('start'); }); on('bDiff', () => openDiff('lobby')); on('bDiffClose', () => hid(E.shDiff, true)); on('bLobLeave', () => act('leave'));
