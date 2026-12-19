@@ -35,6 +35,7 @@ function info(name) { let g = meta.get(name); if (g === undefined) { g = (Art &&
 /* أسماء مركّبة (بادئة + لاحقة) بدون ما نسوي نص جديد كل إطار */
 const nmc = new Map();
 function nm(a, b) { let m = nmc.get(a); if (!m) { m = new Map(); nmc.set(a, m); } let v = m.get(b); if (v === undefined) { v = a + '_' + b; m.set(b, v); } return v; }
+const CHAMP_COL = '#e43bff';
 const O = { flip: false, slot: 0, flash: false, outline: null, alpha: 1, rot: 0, scale: 1 };
 function ro() { O.flip = false; O.slot = 0; O.flash = false; O.outline = null; O.alpha = 1; O.rot = 0; O.scale = 1; return O; }
 /* رسمة مركزها (x,y) مهما كان مرساها، مع دوران وتكبير */
@@ -334,11 +335,15 @@ function drawMonster(g, a, tr) {
   let al = 1, lift = 0;
   if (m.st === 'spawn') al = clamp(num(m.stT, 0) / (m.spawnDur || 0.6), 0.05, 1);
   if (m.fly) lift = 4 + Math.round(Math.sin(tr * 6 + (m.id | 0)) * 1.5);
-  if (m.elite) { const au = info('fx_aura'); if (au) drawC(g, 'fx_aura', Math.floor(tr * 6) % au.n, x, a.yy + r - 3, 0, r > 8 ? 2 : 1, al); }
+  const big = m.champ ? num(m.size, 1.35) : 1;
+  if (m.elite || m.champ) { const au = info('fx_aura'); if (au) drawC(g, 'fx_aura', Math.floor(tr * 6) % au.n, x, a.yy + r - 3, 0, m.champ ? 2 : r > 8 ? 2 : 1, al); }
   const o = ro(); o.flip = m.face < 0; o.flash = m.flashT > (m.boss ? 0.06 : 0.035); o.alpha = al;
-  if (m.elite) o.outline = '#feae34';
-  if (s) drawB(g, name, frame, x, a.yy + r - lift, o); else Art.draw(g, name, 0, x, a.yy + r, o);
-  a.h = (s ? s.h : 16) + lift;
+  if (m.champ) o.outline = CHAMP_COL; else if (m.elite) o.outline = '#feae34';
+  if (s && big !== 1) {            /* النخبة أكبر: نكبّر حول نقطة الأرض عشان الرجلين تبقى مكانها */
+    g.save(); g.translate(Math.round(x), Math.round(a.yy + r - lift)); g.scale(big, big);
+    drawB(g, name, frame, 0, 0, o); g.restore();
+  } else if (s) drawB(g, name, frame, x, a.yy + r - lift, o); else Art.draw(g, name, 0, x, a.yy + r, o);
+  a.h = Math.round((s ? s.h : 16) * big) + lift;
 }
 function drawHero(g, a) {
   const h = a.o, d = Data.heroes && Data.heroes[h.hero], base = (d && d.sprite) || h.hero || 'knight';
@@ -367,10 +372,10 @@ function bars(g) {
   for (let i = 0; i < nAct; i++) {
     const a = acts[i], o = a.o;
     if (a.k === 1) {
-      if (o.boss || o.type === 'pot' || !(o.hp < o.maxHp) || !(o.hp > 0)) continue;
-      const r = num(o.r, 6), w = clamp(Math.round(r * 2), 8, 18), x0 = Math.round(a.x - w / 2), y0 = Math.round(a.yy + r - a.h - 3);
-      g.fillStyle = INK; g.fillRect(x0 - 1, y0 - 1, w + 2, 3);
-      g.fillStyle = o.elite ? '#feae34' : '#ff5a4d'; g.fillRect(x0, y0, Math.max(1, Math.round(w * o.hp / o.maxHp)), 1);
+      if (o.boss || o.type === 'pot' || !(o.hp > 0) || (!o.champ && !(o.hp < o.maxHp))) continue;
+      const r = num(o.r, 6), w = o.champ ? 24 : clamp(Math.round(r * 2), 8, 18), x0 = Math.round(a.x - w / 2), y0 = Math.round(a.yy + r - a.h - 3);
+      g.fillStyle = INK; g.fillRect(x0 - 1, y0 - 1, w + 2, o.champ ? 4 : 3);
+      g.fillStyle = o.champ ? CHAMP_COL : o.elite ? '#feae34' : '#ff5a4d'; g.fillRect(x0, y0, Math.max(1, Math.round(w * Math.min(1, o.hp / o.maxHp))), o.champ ? 2 : 1);
     } else if (a.k === 2) {
       const X = Math.round(a.x), Y = Math.round(a.yy);
       if (!o.me && !o.down && o.maxHp > 0) {
