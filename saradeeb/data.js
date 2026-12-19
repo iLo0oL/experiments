@@ -124,7 +124,7 @@ const dropKinds = ['coin', 'gem', 'heart'];
 
 /* ------------------------------------------------------------------ التطويرات */
 const upgradeIds = ['dmg', 'haste', 'heart', 'swift', 'crit', 'leech', 'multi', 'pierce', 'thorns', 'cdr', 'luck', 'regen',
-  'chain', 'burn', 'frost', 'boom', 'soul'];
+  'chain', 'burn', 'frost', 'boom', 'soul', 'falcon'];
 const PRICE = { common: 25, rare: 55, epic: 110 };
 const up = (name, val, desc, extra) => Object.assign({ name, icon: '', base: PRICE, val, desc }, extra || {});
 const upgrades = {
@@ -151,7 +151,8 @@ const upgrades = {
   burn: up('نار', { common: 40, rare: 65, epic: 100 }, v => `ضربتك تحرق الوحش ${v}% زيادة على ثانيتين`),
   frost: up('صقيع', { common: 30, rare: 50, epic: 80 }, v => `فرصة ${v}% تبطّي الوحش ثانية ونص`, { cap: 100 }),
   boom: up('انفجار', { common: 40, rare: 70, epic: 110 }, v => `اللي تقتله ينفجر على اللي حوله بـ ${v}% من ضربتك`),
-  soul: up('روح ثانية', { epic: 1 }, () => 'مرة كل موجة: إذا طحت تقوم بنص صحتك', { once: true })
+  soul: up('روح ثانية', { epic: 1 }, () => 'مرة كل موجة: إذا طحت تقوم بنص صحتك', { once: true }),
+  falcon: up('صقر', { rare: 1 }, () => 'صقر يطير معك وينقضّ على أقرب وحش لحاله', { once: true, base: { rare: 90 } })
 };
 for (const id of upgradeIds) {
   const u = upgrades[id], f = u.desc;
@@ -180,6 +181,7 @@ const rules = {
   bossHpPow: 0.9, bossCycleHp: 5, bossCycleDmg: 0.6,
   eliteFrom: 6, eliteHp: 2.6, eliteDmg: 1.3, eliteGold: 2, eliteCost: 2.2,
   champFrom: 3, champHp: 4, champDmg: 1.35, champPile: 0.4,
+  falconCd: 1.3, falconDps: 0.3, falconR: 130, falconDive: 0.36,
   eventFrom: 2, eventChance: 0.4, bloodGold: 0.8, bloodHp: 0.15, bloodMax: 0.45, rage: 1.4,
   income: w => 30 + 8 * w, bossPile: 2, heart: 20, heartChance: 0.045, potHeart: 0.1, potGold: d => 2 + d,
   catchUp: w => (w - 1) * (30 + 4 * w),
@@ -220,6 +222,49 @@ const champs = [
   { id: 'fierce', name: 'نخبة شرسة', spd: 1.1, hp: 1, dmg: 1.5, size: 1.35 }
 ];
 
+/* ------------------------------------------------------------------ كتاب الوحوش: الترتيب + نصيحة لكل وحش */
+const bookIds = monsterIds.filter(id => id !== 'pot');
+const tips = {
+  scarab: 'ضعيف بس يجي جماعات، لا تخليه يحاوطك',
+  skel: 'ضربته قوس قدامه، لفّ عليه من الجنب',
+  bonebow: 'يرمي من بعيد، تحرك بالعرض واقرب منه',
+  bat: 'ينقضّ بخط مستقيم، تحرك أول ما يوقف يجهّز',
+  mummy: 'بطيئة وضربتها دائرة حولها، اضرب وابعد',
+  scorp: 'يندفع بخط طويل، اطلع من طريقه أول ما يلمع',
+  wisp: 'يرمي ثلاث لعنات وينتقل، الحقه بعد ما ينتقل',
+  bomber: 'يركض لك وينفجر، اقتله من بعيد أو ابعد لما يوقف',
+  blob: 'إذا مات ينقسم لاثنين صغار، خلك جاهز لهم',
+  blobling: 'صغير وسريع، ضربة أو ضربتين تكفيه',
+  shaman: 'يعالج الوحوش ويسرّعها، اقتله أول واحد',
+  scorpking: 'اطلع من خط اندفاعه، ومرّ بين كرات السم',
+  pharaoh: 'ابعد عن الدوائر اللي تطلع تحتك، واقتل هياكله بسرعة',
+  ifrit: 'لا توقف على برك النار، وهو ينتقل قبل ما يرمي',
+  golem: 'حلقة الصخور فيها فتحتين، اطلع منها'
+};
+
+/* ------------------------------------------------------------------ الألقاب: كل لقب ينفتح بإنجاز.
+   get(p) = رقمك الحالي من ملف اللاعب، need = المطلوب. رقم اللقب بالرسائل = موقعه هنا + 1 (0 = بدون): لا تغيّر الترتيب. */
+const keys = o => { let n = 0; for (const k in o || {}) n++; return n; };
+const titles = [
+  { id: 'rookie', name: 'مبتدئ السراديب', desc: 'خلّص أول جولة لك', need: 1, get: p => p.stats.runs },
+  { id: 'hunter', name: 'صيّاد', desc: 'اقتل 500 وحش', need: 500, get: p => p.stats.kills },
+  { id: 'butcher', name: 'جزّار', desc: 'اقتل 5000 وحش', need: 5000, get: p => p.stats.kills },
+  { id: 'bossk', name: 'قاتل الزعماء', desc: 'اقتل 10 زعماء', need: 10, get: p => p.ach.boss },
+  { id: 'champk', name: 'قنّاص النخبة', desc: 'اقتل 25 وحش نخبة', need: 25, get: p => p.ach.champ },
+  { id: 'deep', name: 'نازل للأعماق', desc: 'وصّل الموجة 20', need: 20, get: p => p.best.wave },
+  { id: 'legend', name: 'أسطورة السراديب', desc: 'وصّل الموجة 30', need: 30, get: p => p.best.wave },
+  { id: 'brave', name: 'ما يهاب', desc: 'وصّل الموجة 10 على «صعب»', need: 10, get: p => p.best.byDiff[1] },
+  { id: 'hellking', name: 'ملك الجحيم', desc: 'وصّل الموجة 10 على «جحيم»', need: 10, get: p => p.best.byDiff[2] },
+  { id: 'trader', name: 'تاجر', desc: 'اجمع 10000 ذهب', need: 10000, get: p => p.stats.gold },
+  { id: 'buddy', name: 'خويّ', desc: 'قوّم ربعك 10 مرات', need: 10, get: p => p.ach.revives },
+  { id: 'alch', name: 'كيميائي', desc: 'كمّل التركيبات الست كلها', need: 6, get: p => keys(p.ach.combos) },
+  { id: 'falconer', name: 'صقّار', desc: 'اشترِ الصقر من الدكان', need: 1, get: p => p.ach.falcon },
+  { id: 'scholar', name: 'عالِم وحوش', desc: 'قابل كل الوحوش والزعماء', need: bookIds.length, get: p => bookIds.filter(id => id in p.book).length },
+  { id: 'allround', name: 'متعدد المواهب', desc: 'وصّل الموجة 10 بكل بطل', need: heroIds.length, get: p => heroIds.filter(h => (p.best.byHero[h] | 0) >= 10).length }
+];
+const titleNo = id => titles.findIndex(t => t.id === id) + 1;      /* اسم اللقب → رقمه بالرسائل */
+const titleName = n => { const t = titles[(n | 0) - 1]; return t ? t.name : ''; };
+
 /* ------------------------------------------------------------------ جمل البانر والتوست (main.js) */
 const str = {
   wave: 'الموجة {n}', waveSub: 'استعد!', boss: 'زعيم!', bossSub: '{name}',
@@ -238,6 +283,8 @@ const str = {
   champ: '{kind}: {name}! اقتلوها وخذوا جائزتها', champSolo: '{kind}: {name}! اقتلها وخذ جائزتها', champDead: 'طاحت النخبة! خذ الجائزة',
   diffSet: 'الصعوبة: {name}', combo: 'تركيبة! {name}: {desc}',
   comboDone: 'تكمّل تركيبة «{name}»', comboPair: 'تتركب مع «{name}»', eventTook: 'تم',
+  title: 'لقب جديد: «{name}»', titles: 'انفتحت لك {n} ألقاب جديدة', titleHint: 'اختر لقبك من «أبطال الأسبوع» ثم «أنت»',
+  joinedT: '{name} «{title}» دخل معكم',
   specialReady: '{name} جاهزة', needGold: 'ذهبك ما يكفي', lobbyWait: 'ننتظر صاحب الغرفة يبدأ', best: 'رقم جديد!',
   copied: 'انسخ الكود', shareText: 'تعال العب معي سراديب! الكود {code}'
 };
@@ -251,6 +298,6 @@ function say(key, vars) {
 
 SRD.Data = {
   VER, heroIds, heroes, monsters, monsterIds, bossIds, projKinds, hazardKinds, dropKinds,
-  upgradeIds, upgrades, themes, emotes, rules, diffs, champs, combos, events, str, say, ctxHero: null
+  upgradeIds, upgrades, themes, emotes, rules, diffs, champs, combos, events, bookIds, tips, titles, titleNo, titleName, str, say, ctxHero: null
 };
 })();

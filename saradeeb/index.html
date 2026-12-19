@@ -155,7 +155,7 @@ ul,ol{list-style:none}
 .slot .sb{flex:none;width:44px;height:58px}
 .slot .si{flex:1;display:grid;gap:1px}
 .slot .sn{font:700 17px/1.25 var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.slot small{font:700 19px/1 var(--px);color:var(--sc)}
+.slot small{font:700 19px/1 var(--px);color:var(--sc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slot small.tt{color:var(--y)}
 .slot.empty{border-color:var(--d);box-shadow:none;background:rgba(24,20,37,.6);justify-content:center}
 .slot.empty .sn{font-weight:500;font-size:14px;color:var(--g);animation:blink 1.4s steps(2) infinite}
 .slot.empty::before{content:'';width:10px;height:10px;background:var(--sc);flex:none}
@@ -500,8 +500,17 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .rows li span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 0}
 .rows li b{flex:none;font:700 21px/1 var(--px);color:var(--x);padding-bottom:3px}
 .rows li.me{box-shadow:inset 0 0 0 2px var(--gold)}
-.rows.plain li::before{content:none}.rows.plain li{counter-increment:none;padding-inline:10px}.rows.plain li.none b{font:700 14px/1 var(--tx);color:var(--g);padding-bottom:0}.rows.plain li:nth-child(5){margin-top:6px}
+.rows.plain li::before{content:none}.rows.plain li{counter-increment:none;padding-inline:10px}.rows.plain li.none b{font:700 14px/1 var(--tx);color:var(--g);padding-bottom:0}.rows.plain.st li:nth-child(5){margin-top:6px}
 .rows li.me span{color:var(--y)}
+.rows li.tl,.rows li.bk{min-height:46px;padding-block:4px}
+.rows li.tl span,.rows li.bk span{display:grid;gap:4px;white-space:normal;padding:0;min-width:0}
+.rows li strong{font:700 15px/1.2 var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rows li small{font:500 12px/1.35 var(--tx);color:var(--g)}
+.rows li.tl:not(.open) strong,.rows li.bk.none strong{color:var(--g)}
+.rows li.tl.open{cursor:pointer}.rows li.tl.open b{font:700 14px/1 var(--tx);color:var(--k);background:var(--x);padding:6px 9px 7px}
+.rows li.tl.sel{box-shadow:inset 0 0 0 2px var(--gold)}.rows li.tl.sel b{background:var(--gold)}.rows li.tl.sel strong{color:var(--y)}
+.rows li.bk .bi{flex:none;width:36px;height:36px;display:grid;place-items:center;font:800 28px/1 var(--px);font-style:normal;color:var(--s)}
+.rows li.bk .ic{image-rendering:pixelated}
 #bdState{text-align:center;font-size:15px;font-weight:700;color:var(--l);padding:18px 4px}
 #cfText{text-align:center;font:700 26px/1.2 var(--px);padding:4px 0 6px}
 @media (min-width:700px),(orientation:landscape) and (max-height:520px){
@@ -510,6 +519,12 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
   #shPause>.panel{max-width:560px}
   .opts{grid-template-columns:1fr 1fr}
   .psb{grid-template-columns:1fr 1fr}
+}
+/* أبطال الأسبوع بالعرض: العنوان يختفي والتبويبات أنحف عشان النافذة (بصف الأقسام) تدخل بدون سحب */
+@media (orientation:landscape) and (max-height:440px){
+  #shBoard .ttl{display:none}
+  #shBoard .tabs button{min-height:38px}#shBoard .tabs.thin button{min-height:32px}
+  #shBoard .rows{min-height:80px;max-height:calc(100vh - 206px)}
 }
 /* أصغر الجوالات: ثمان خيارات لازم تدخل مع أزرار الاستراحة بدون سحب */
 @media (max-height:340px),(orientation:portrait) and (max-height:600px){
@@ -735,6 +750,11 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
           <button type="button" role="tab" id="tabMe" data-kind="me" aria-selected="false">أنت</button>
         </div>
         <div class="tabs thin" id="bdDiffs" role="tablist" aria-label="الصعوبة"></div>
+        <div class="tabs thin" id="bdMe" role="tablist" aria-label="أنت" hidden>
+          <button type="button" role="tab" data-view="stats" aria-selected="true">أرقامك</button>
+          <button type="button" role="tab" data-view="titles" aria-selected="false">ألقابك</button>
+          <button type="button" role="tab" data-view="book" aria-selected="false">الوحوش</button>
+        </div>
         <ol class="rows" id="bdRows" hidden></ol>
         <p id="bdState" role="status">نجيب الأسماء…</p>
         <button class="btn" id="bBoardClose" type="button" data-snd="back">سكّر</button>
