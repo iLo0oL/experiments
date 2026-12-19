@@ -180,12 +180,30 @@ const rules = {
   bossHpPow: 0.9, bossCycleHp: 5, bossCycleDmg: 0.6,
   eliteFrom: 6, eliteHp: 2.6, eliteDmg: 1.3, eliteGold: 2, eliteCost: 2.2,
   champFrom: 3, champHp: 4, champDmg: 1.35, champPile: 0.4,
+  eventFrom: 2, eventChance: 0.4, bloodGold: 0.8, bloodHp: 0.15, bloodMax: 0.45, rage: 1.4,
   income: w => 30 + 8 * w, bossPile: 2, heart: 20, heartChance: 0.045, potHeart: 0.1, potGold: d => 2 + d,
   catchUp: w => (w - 1) * (30 + 4 * w),
   rarity: { common: 62, rare: 28, epic: 10 },
   priceStep: 0.12, potion: 20, potionStep: 10, potionHeal: 0.5, reroll: 10, rerollStep: 5,
   invuln: 0.35, reviveR: 22, reviveT: 2.5, reviveHp: 0.4, reviveProtect: 1.5, clearHp: 0.5, soulHp: 0.5,
   crawl: 20, afk: 20, spikes: 8, pickR: 15, joinProtect: 20, leechCap: 0.05
+};
+
+/* ------------------------------------------------------------------ التركيبات: تطويرين مع بعض لهم أثر زايد */
+const combos = [
+  { id: 'storm', a: 'swift', b: 'haste', name: 'إعصار', desc: 'تمشي وتضرب أسرع 10% زيادة' },
+  { id: 'steam', a: 'burn', b: 'frost', name: 'صدمة حرارية', desc: 'الوحش المبطّأ ياخذ منك ضرر زيادة 30%' },
+  { id: 'thirst', a: 'crit', b: 'leech', name: 'عطش', desc: 'ضربتك القاضية ترجّع لك صحة دبل' },
+  { id: 'roots', a: 'heart', b: 'regen', name: 'جذور', desc: 'تجدّد صحتك يتضاعف' },
+  { id: 'tempest', a: 'chain', b: 'boom', name: 'عاصفة', desc: 'انفجارك أوسع والصاعقة تنط على 3 وحوش' },
+  { id: 'revenge', a: 'thorns', b: 'dmg', name: 'انتقام', desc: 'درع الشوك يرجّع الضربة دبل' }
+];
+/* ------------------------------------------------------------------ أحداث الدكان: w = الوزن، ask = يحتاج موافقة اللاعب */
+const events = {
+  chest: { name: 'صندوق كنز', desc: 'أول تطوير تاخذه من هالدكان ببلاش', w: 35 },
+  oasis: { name: 'واحة', desc: 'ارتحت، وصحتك رجعت كاملة', w: 20 },
+  blood: { name: 'عهد الدم', desc: 'خذ {g} ذهب الحين، وصحتك القصوى تنقص {hp}', w: 22, ask: true },
+  rage: { name: 'غضب الجنّي', desc: 'الموجة الجاية ضربتك أقوى 40%، بس اللي يضربك يوجعك 40% زيادة', w: 23, ask: true }
 };
 
 /* ------------------------------------------------------------------ مستويات الصعوبة
@@ -218,7 +236,8 @@ const str = {
   afk: 'وينك؟ حرّك عشان تكمّل', afkKick: 'طلّعناك عشانك مو موجود', catchUp: 'عطيناك {n} ذهب تلحق فيها الربع',
   restored: 'رجّعنا لك تطويراتك', seen: 'وحش جديد: {name}', bossPhase: '{name} عصّب!', bossDead: 'طاح {name}!',
   champ: '{kind}: {name}! اقتلوها وخذوا جائزتها', champSolo: '{kind}: {name}! اقتلها وخذ جائزتها', champDead: 'طاحت النخبة! خذ الجائزة',
-  diffSet: 'الصعوبة: {name}',
+  diffSet: 'الصعوبة: {name}', combo: 'تركيبة! {name}: {desc}',
+  comboDone: 'تكمّل تركيبة «{name}»', comboPair: 'تتركب مع «{name}»', eventTook: 'تم',
   specialReady: '{name} جاهزة', needGold: 'ذهبك ما يكفي', lobbyWait: 'ننتظر صاحب الغرفة يبدأ', best: 'رقم جديد!',
   copied: 'انسخ الكود', shareText: 'تعال العب معي سراديب! الكود {code}'
 };
@@ -232,6 +251,6 @@ function say(key, vars) {
 
 SRD.Data = {
   VER, heroIds, heroes, monsters, monsterIds, bossIds, projKinds, hazardKinds, dropKinds,
-  upgradeIds, upgrades, themes, emotes, rules, diffs, champs, str, say, ctxHero: null
+  upgradeIds, upgrades, themes, emotes, rules, diffs, champs, combos, events, str, say, ctxHero: null
 };
 })();

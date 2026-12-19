@@ -225,6 +225,7 @@ function onAction(a, p) {
       break;
     case 'buy': if (sim && !sim.buy(p.i)) UI.toast(say('needGold'), 'bad'); break;
     case 'potion': if (sim) sim.buyPotion(); break;
+    case 'event': if (sim) sim.takeEvent(); break;
     case 'reroll': if (sim && !sim.reroll()) UI.toast(say('needGold'), 'bad'); break;
     case 'ready': if (sim) sim.setReady(p.on !== false); break;
     case 'again': if (sim) sim.requestRestart(); break;
@@ -286,6 +287,7 @@ function onFx(list) {
         break;
       }
       case 'kill': if (f.champ) UI.toast(say('champDead'), 'good'); else if (f.boss) { const m = D.monsters[f.mtype]; UI.toast(say('bossDead', { name: m ? m.name : '' }), 'good'); } break;
+      case 'combo': { const k = D.combos.find(c => c.id === f.id); if (k) { UI.toast(say('combo', { name: k.name, desc: k.desc }), 'good'); buzz(40); } break; }
       case 'catchup': UI.toast(say('catchUp', { n: f.v }), 'good'); break;
       case 'restored': UI.toast(say('restored'), 'good'); break;
     }
@@ -324,10 +326,27 @@ function pushShop() {
   const timed = sim.phase === 'shop' && sim.phaseEnd > 0, tl = timed ? Math.ceil(sim.phaseLeft) : -1;
   let sig = me.gold + '|' + sh.rerollPrice + '|' + sh.potionPrice + '|' + sh.ready + '|' + rdy + '/' + total + '|' + tl + '|' + Math.ceil(me.hp);
   for (const c of sh.cards) sig += '|' + c.id + c.rarity + c.price + (c.sold ? 's' : '');
+  const ev = sh.event;
+  sig += '|' + (sh.free ? 'F' : '') + (ev ? ev.kind + (ev.done ? 1 : 0) : '');
   if (sig === shopSig) return;
   shopSig = sig;
+  const ups = sim.upgrades(), has = id => (ups[id] || 0) > 0;
+  /* تلميح التركيبة على الكرت: يكمّلها الحين، أو وش يتركب معه */
+  const tagOf = id => {
+    if (has(id)) return null;
+    let pair = null;
+    for (const k of D.combos) {
+      const other = k.a === id ? k.b : k.b === id ? k.a : null;
+      if (!other) continue;
+      if (has(other)) return { done: true, text: say('comboDone', { name: k.name }) };
+      if (!pair) pair = { done: false, text: say('comboPair', { name: D.upgrades[other].name }) };
+    }
+    return pair;
+  };
+  const evDef = ev ? D.events[ev.kind] : null;
   UI.shop({ open: true, gold: me.gold, rerollPrice: sh.rerollPrice, potionPrice: sh.potionPrice,
-    cards: sh.cards.map(c => { const u = D.upgrades[c.id]; return { id: c.id, rarity: c.rarity, price: c.price, sold: c.sold, name: u.name, desc: u.desc(c.rarity, me.hero), icon: u.icon, afford: c.price <= me.gold }; }),
+    event: ev ? { kind: ev.kind, name: evDef.name, desc: evDef.desc.split('{g}').join(String(ev.g)).split('{hp}').join(String(ev.hp)), ask: !!evDef.ask, done: !!ev.done } : null,
+    cards: sh.cards.map(c => { const u = D.upgrades[c.id], free = sh.free && !c.sold; return { id: c.id, rarity: c.rarity, price: free ? 0 : c.price, free, sold: c.sold, name: u.name, desc: u.desc(c.rarity, me.hero), icon: u.icon, afford: free || c.price <= me.gold, tag: c.sold ? null : tagOf(c.id) }; }),
     timeLeft: timed ? sim.phaseLeft : null, ready: sh.ready, readyCount: rdy, total,
     hint: firstRun && sim.wave <= 1 && !sh.ready ? say('shopHint') : sh.ready && total > 1 ? say('shopWait') : '' });
 }
