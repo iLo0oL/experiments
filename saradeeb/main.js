@@ -22,6 +22,9 @@ function loadProfile() {
   if (!D.heroes[p.hero]) p.hero = 'knight';
   p.opts = Object.assign({ sfx: true, music: true, shake: true, vibe: true, autoAim: true, autoFire: touchDev, stickFix: false, full: touchDev }, p.opts);
   p.best = Object.assign({ wave: 0, byHero: {} }, p.best);
+  if (!Array.isArray(p.best.byDiff)) p.best.byDiff = [p.best.wave | 0];
+  for (let i = 0; i < D.diffs.length; i++) p.best.byDiff[i] = p.best.byDiff[i] | 0;
+  p.diff = Math.max(0, Math.min(D.diffs.length - 1, p.diff | 0));
   p.stats = Object.assign({ runs: 0, kills: 0, gold: 0 }, p.stats);
   return p;
 }
@@ -29,7 +32,7 @@ const prof = loadProfile();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(prof)); } catch (e) { /* خاص/ممتلي */ } }
 let triedCode = '';
 function rejoinInfo() { const r = prof.run; return r && r.code && !r.gone && Date.now() - r.at < 180000 ? { code: r.code } : null; }
-function pushProfile() { UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, stats: prof.stats, rejoin: sim ? null : rejoinInfo() }); }
+function pushProfile() { UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, stats: prof.stats, diff: prof.diff, rejoin: sim ? null : rejoinInfo() }); }
 /* اهتزاز الجوال: ضربة قصيرة لما تنضرب، ونبضتين لما تطيح، وطويلة لما يطلع الزعيم */
 let buzzAt = 0;
 function buzz(p, gap) {
@@ -53,14 +56,14 @@ function toMenu(toastText, kind) {
 function newSim(o) {
   sim = Sim.create(Object.assign({ seed: (Math.random() * 4294967295) >>> 0, name: prof.name, hero: prof.hero }, o));
   prevPhase = ''; prevShop = false; prevWave = 0; shopSig = ''; overShown = false; afkWarned = false; acc = 0; last = now();
-  firstRun = prof.stats.runs === 0;
+  firstRun = prof.stats.runs === 0; lobDiff = sim.diff; champAt = -1;
   D.ctxHero = prof.hero;
 }
-function startSolo(toastText) {
+function startSolo(toastText, diff) {
   if (sess) sess.leave(true);
   destroySim();
   solo = true;
-  newSim({ mySlot: 0, role: 'solo' });
+  newSim({ mySlot: 0, role: 'solo', diff: diff | 0 });
   sim.setRoster([{ slot: 0, name: prof.name, hero: prof.hero, conn: true }]);
   sim.requestStart();
   UI.screen('game');
@@ -124,9 +127,11 @@ function onHost(h) {
   }
   pushLobby();
 }
+let lobDiff = 0, champAt = -1;
 function pushLobby() {
   if (!sim || !sess || solo) return;
-  UI.lobby({ code: sess.code, pub: sess.pub, roster: sess.roster, mySlot: sess.slot, isHost: sess.isHost, canStart: sess.isHost });
+  lobDiff = sim.diff;
+  UI.lobby({ code: sess.code, pub: sess.pub, roster: sess.roster, mySlot: sess.slot, isHost: sess.isHost, canStart: sess.isHost, diff: sim.diff });
 }
 function leaveRoom() {
   clearTimeout(quickTimer);
@@ -148,8 +153,9 @@ function endRunStats() {
   statsDone = sim.run * 1000 + visit;
   const s = sim.summary();
   prof.stats.runs++; prof.stats.kills += s.kills; prof.stats.gold += s.gold;
-  const isBest = s.wave > prof.best.wave;
-  if (isBest) prof.best.wave = s.wave;
+  const di = s.diff | 0, isBest = s.wave > (prof.best.byDiff[di] | 0);       /* الرقم الجديد يُحسب لكل صعوبة لحالها */
+  if (isBest) prof.best.byDiff[di] = s.wave;
+  if (s.wave > prof.best.wave) prof.best.wave = s.wave;
   if (s.wave > (prof.best.byHero[s.hero] || 0)) prof.best.byHero[s.hero] = s.wave;
   save();
   return { s, isBest };
@@ -161,29 +167,30 @@ function isoWeek() {
   const y = t.getUTCFullYear(), w = Math.ceil(((t - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
   return y + 'w' + String(w).padStart(2, '0');
 }
-const boardId = kind => 'srd-' + isoWeek() + '-' + (kind === 'team' ? 'team' : 'solo');
+const boardId = (kind, diff) => 'srd-' + isoWeek() + '-' + (kind === 'team' ? 'team' : 'solo') + ((D.diffs[diff | 0] || D.diffs[0]).board || '');
 async function api(path, body) {
   const r = await fetch(SERVER + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
 const rows = d => (d.top || []).map(r => ({ name: r.name, wave: Math.floor((86400 - r.v) / 1000), me: !!r.me }));
-function showBoard(kind) {
-  UI.board({ kind, rows: [], state: 'loading' });
-  api('/api/scores/' + boardId(kind) + '?p=' + encodeURIComponent(prof.pid)).then(
-    d => UI.board({ kind, rows: rows(d), state: 'ok' }), () => UI.board({ kind, rows: [], state: 'error' }));
+function showBoard(kind, diff) {
+  diff = Math.max(0, Math.min(D.diffs.length - 1, diff | 0));
+  UI.board({ kind, diff, rows: [], state: 'loading' });
+  api('/api/scores/' + boardId(kind, diff) + '?p=' + encodeURIComponent(prof.pid)).then(
+    d => UI.board({ kind, diff, rows: rows(d), state: 'ok' }), () => UI.board({ kind, diff, rows: [], state: 'error' }));
 }
 function submitScore(s, team, done) {
   const v = Math.max(10, 86400 - (Math.min(86, s.wave) * 1000 + Math.min(999, s.kills)));
   if (s.wave < 1) return;
-  api('/api/scores/' + boardId(team ? 'team' : 'solo'), { p: prof.pid, name: prof.name.slice(0, 16), v }).then(d => { if (d && d.me) done(d.me.rank); }, () => {});
+  api('/api/scores/' + boardId(team ? 'team' : 'solo', s.diff), { p: prof.pid, name: prof.name.slice(0, 16), v }).then(d => { if (d && d.me) done(d.me.rank); }, () => {});
 }
 function showOver() {
   if (overShown || !sim) return;
   overShown = true;
   const r = endRunStats(), s = r ? r.s : sim.summary(), team = !solo && s.team.length > 1;
   delete prof.run; save();
-  const o = { wave: s.wave, depth: s.depth, kills: s.kills, gold: s.gold, time: s.time, best: prof.best.wave, isBest: !!(r && r.isBest), canRestart: true, rank: null, mates: team ? s.team : [] };
+  const o = { wave: s.wave, depth: s.depth, diff: s.diff | 0, kills: s.kills, gold: s.gold, time: s.time, best: prof.best.byDiff[s.diff | 0] | 0, isBest: !!(r && r.isBest), canRestart: true, rank: null, mates: team ? s.team : [] };
   UI.over(o); UI.screen('over'); music('menu');
   if (r && r.isBest) UI.toast(say('best'), 'good');
   submitScore(s, team, rank => { if (overShown) { o.rank = rank; UI.over(o); } });
@@ -202,7 +209,8 @@ function onAction(a, p) {
     case 'host': if (!sim) { quickMode = false; ensureSession().host({ pub: false }); } break;
     case 'join': if (!sim) { quickMode = false; triedCode = String(p.code); ensureSession().join(p.code); } break;
     case 'rejoin': { const r = rejoinInfo(); if (r && !sim) { quickMode = false; triedCode = String(r.code); ensureSession().join(r.code); } break; }
-    case 'solo': if (!sim) startSolo(); break;
+    case 'solo': if (!sim) { prof.diff = Math.max(0, Math.min(D.diffs.length - 1, (p && p.diff) | 0)); save(); startSolo('', prof.diff); } break;
+    case 'diff': if (sim && !solo && sim.setDiff(p && p.diff)) pushLobby(); break;
     case 'start': if (sim) sim.requestStart(); break;
     case 'leave': leaveRoom(); break;
     case 'hero':
@@ -227,7 +235,7 @@ function onAction(a, p) {
       break;
     case 'emote': if (sim) sim.emote(p.i | 0); break;
     case 'share': share(); break;
-    case 'board': showBoard(p.kind === 'team' ? 'team' : 'solo'); break;
+    case 'board': showBoard(p.kind === 'team' ? 'team' : 'solo', p.diff); break;
   }
 }
 function share() {
@@ -271,7 +279,13 @@ function onFx(list) {
       case 'back': UI.toast(say('back', { name: f.name || mateName(f.slot) }), 'info'); break;
       case 'seen': { const m = D.monsters[f.mtype]; if (m && !m.boss && sim.wave > 1) UI.toast(say('seen', { name: m.name }), 'info'); break; }
       case 'bossphase': { const m = D.monsters[f.id]; if (m) UI.toast(say('bossPhase', { name: m.name }), 'bad'); break; }
-      case 'kill': if (f.boss) { const m = D.monsters[f.mtype]; UI.toast(say('bossDead', { name: m ? m.name : '' }), 'good'); } break;
+      case 'champ': {
+        const k = sim.run * 1000 + sim.wave; if (k === champAt) break; champAt = k;
+        const m = D.monsters[f.mtype], c = D.champs[f.kind] || D.champs[0];
+        UI.toast(say(solo ? 'champSolo' : 'champ', { kind: c.name, name: m ? m.name : '' }), 'bad'); buzz(60);
+        break;
+      }
+      case 'kill': if (f.champ) UI.toast(say('champDead'), 'good'); else if (f.boss) { const m = D.monsters[f.mtype]; UI.toast(say('bossDead', { name: m ? m.name : '' }), 'good'); } break;
       case 'catchup': UI.toast(say('catchUp', { n: f.v }), 'good'); break;
       case 'restored': UI.toast(say('restored'), 'good'); break;
     }
@@ -341,6 +355,10 @@ function frame(hidden) {
     if (!hidden) Render.draw(sim, acc / DT, { shake: !!prof.opts.shake, paused: false });
     pushHud(); pushShop();
     prevShop = sim.shop.open;
+  }
+  if (sess && !solo && sim.diff !== lobDiff) {          /* صاحب الغرفة غيّر الصعوبة */
+    const mine = sess.isHost; pushLobby();
+    if (!mine) UI.toast(say('diffSet', { name: D.diffs[sim.diff].name }), 'info');
   }
   if (sess && !solo && sess.isHost) { const k = sim.wave + sim.phase; if (k !== lastAd) { lastAd = k; sess.setAd({ wave: sim.wave, phase: sim.phase }); } }
   /* غياب: تنبيه، وبالغرف العامة نطلّعه بعد دقيقة ونص */

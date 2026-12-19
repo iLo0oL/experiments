@@ -4,7 +4,7 @@
 (() => {
 const SRD = (globalThis.SRD = globalThis.SRD || {});
 
-const VER = 'srd1-3';
+const VER = 'srd1-4';
 
 /* ------------------------------------------------------------------ الأبطال */
 const heroIds = ['knight', 'archer', 'mage', 'healer'];
@@ -179,6 +179,7 @@ const rules = {
   hpWave: 0.085, dmgWave: 0.04, spdWave: 0.012, spdMax: 0.3, hpPerN: 0.2, lateFrom: 20, late: 0.18,
   bossHpPow: 0.9, bossCycleHp: 5, bossCycleDmg: 0.6,
   eliteFrom: 6, eliteHp: 2.6, eliteDmg: 1.3, eliteGold: 2, eliteCost: 2.2,
+  champFrom: 3, champHp: 4, champDmg: 1.35, champPile: 0.4,
   income: w => 30 + 8 * w, bossPile: 2, heart: 20, heartChance: 0.045, potHeart: 0.1, potGold: d => 2 + d,
   catchUp: w => (w - 1) * (30 + 4 * w),
   rarity: { common: 62, rare: 28, epic: 10 },
@@ -186,6 +187,20 @@ const rules = {
   invuln: 0.35, reviveR: 22, reviveT: 2.5, reviveHp: 0.4, reviveProtect: 1.5, clearHp: 0.5, soulHp: 0.5,
   crawl: 20, afk: 20, spikes: 8, pickR: 15, joinProtect: 20, leechCap: 0.05
 };
+
+/* ------------------------------------------------------------------ مستويات الصعوبة
+   «عادي» كل أرقامه ١ عشان يبقى نفس اللعب القديم بالضبط. الرقم بالرسائل = الموقع هنا. */
+const diffs = [
+  { id: 'normal', name: 'عادي', desc: 'اللعب المعتاد', hp: 1, dmg: 1, spd: 1, budget: 1, elite: 0, eliteFrom: 6, board: '' },
+  { id: 'hard', name: 'صعب', desc: 'وحوش أكثر وأقوى', hp: 1.3, dmg: 1.3, spd: 1.06, budget: 1.2, elite: 0.06, eliteFrom: 4, board: '-h' },
+  { id: 'hell', name: 'جحيم', desc: 'للي يبي يتعذب', hp: 1.65, dmg: 1.65, spd: 1.12, budget: 1.4, elite: 0.12, eliteFrom: 2, board: '-x' }
+];
+/* النخبة: وحش واحد بكل موجة (غير موجات الزعماء) له صفة. رقم الصفة بالرسائل = موقعها هنا + 1 */
+const champs = [
+  { id: 'fast', name: 'نخبة سريعة', spd: 1.45, hp: 1, dmg: 1, size: 1.35 },
+  { id: 'huge', name: 'نخبة ضخمة', spd: 0.9, hp: 1.7, dmg: 1, size: 1.7 },
+  { id: 'fierce', name: 'نخبة شرسة', spd: 1.1, hp: 1, dmg: 1.5, size: 1.35 }
+];
 
 /* ------------------------------------------------------------------ جمل البانر والتوست (main.js) */
 const str = {
@@ -202,6 +217,8 @@ const str = {
   ver: 'حدّث الصفحة، فيه نسخة جديدة', timeout: 'ما قدرنا نتصل، جرّب مرة ثانية',
   afk: 'وينك؟ حرّك عشان تكمّل', afkKick: 'طلّعناك عشانك مو موجود', catchUp: 'عطيناك {n} ذهب تلحق فيها الربع',
   restored: 'رجّعنا لك تطويراتك', seen: 'وحش جديد: {name}', bossPhase: '{name} عصّب!', bossDead: 'طاح {name}!',
+  champ: '{kind}: {name}! اقتلوها وخذوا جائزتها', champSolo: '{kind}: {name}! اقتلها وخذ جائزتها', champDead: 'طاحت النخبة! خذ الجائزة',
+  diffSet: 'الصعوبة: {name}',
   specialReady: '{name} جاهزة', needGold: 'ذهبك ما يكفي', lobbyWait: 'ننتظر صاحب الغرفة يبدأ', best: 'رقم جديد!',
   copied: 'انسخ الكود', shareText: 'تعال العب معي سراديب! الكود {code}'
 };
@@ -215,6 +232,6 @@ function say(key, vars) {
 
 SRD.Data = {
   VER, heroIds, heroes, monsters, monsterIds, bossIds, projKinds, hazardKinds, dropKinds,
-  upgradeIds, upgrades, themes, emotes, rules, str, say, ctxHero: null
+  upgradeIds, upgrades, themes, emotes, rules, diffs, champs, str, say, ctxHero: null
 };
 })();

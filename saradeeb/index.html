@@ -450,6 +450,21 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border:3px solid var(--k)}
 .tabs button{min-height:48px;padding:0 6px 3px;border:0;background:var(--k);color:var(--g);font:700 24px/1 var(--px)}
 .tabs button[aria-selected=true]{background:var(--gold);color:var(--k);font-weight:800}
+.tabs.thin button{min-height:36px;font-size:21px}
+.dfl{display:grid;gap:9px}
+.btn.df{display:grid;grid-template-columns:auto 1fr auto;justify-items:start;align-items:center;gap:10px;min-height:58px;padding:2px 12px 5px;white-space:normal;text-align:start}
+.btn.df b{font:800 28px/1 var(--px)}
+.btn.df small{font:700 15px/1.25 var(--tx);color:var(--g)}
+.btn.df i{font:700 19px/1 var(--px);font-style:normal;color:var(--y);white-space:nowrap}
+.btn.df.d1 b{color:var(--gold)}.btn.df.d2 b{color:#ff7a6e}
+.btn.df[aria-pressed=true]{outline:3px solid var(--gold);outline-offset:-6px}
+#bDiff:disabled{opacity:1;background:var(--k);box-shadow:none;color:var(--g)}
+/* جوال قصير بالطول: الصعوبة والخروج بصف واحد عشان الغرفة تدخل بدون سحب */
+@media (orientation:portrait) and (max-height:720px){
+  .lB{grid-template-columns:1fr 1fr;grid-template-areas:"s s" "g g" "d l"}
+  #lbSlots{grid-area:s}#bStart,#lbWait{grid-area:g}#bDiff{grid-area:d}#bLobLeave{grid-area:l}
+  .lB .btn.sm{padding-inline:6px;min-width:0}
+}
 .rows{display:grid;gap:3px;align-content:start;min-height:120px;max-height:min(46vh,340px);overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y;counter-reset:r}
 .rows li{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 8px;background:var(--k);font:700 15px/1 var(--tx);counter-increment:r}
 .rows li::before{content:counter(r);flex:none;width:26px;font:800 23px/1 var(--px);color:var(--g);text-align:center;padding-bottom:3px}
@@ -613,6 +628,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
         </div>
         <div class="lB">
           <ul class="slots" id="lbSlots"></ul>
+          <button class="btn sm" id="bDiff" type="button" hidden>الصعوبة: عادي</button>
           <button class="btn gold big" id="bStart" type="button" hidden>يلا نبدأ</button>
           <p class="wait" id="lbWait">استنى صاحب الغرفة يبدأ</p>
           <button class="btn sm" id="bLobLeave" type="button" data-snd="back">اطلع من الغرفة</button>
@@ -624,7 +640,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
     <section class="screen dim" id="scOver" hidden>
       <div class="panel over">
         <div class="oA">
-          <h2 class="ttl">خلصت الجولة</h2>
+          <h2 class="ttl" id="ovTitle">خلصت الجولة</h2>
           <div class="ovw"><small>وصلت الموجة</small><b class="num" id="ovWave">0</b><span id="ovNew" hidden>رقم جديد!</span></div>
           <div class="stats">
             <div><small>الطابق</small><b class="txt" id="ovFloor">-</b></div>
@@ -689,9 +705,19 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
           <button type="button" role="tab" id="tabTeam" data-kind="team" aria-selected="false">مع الربع</button>
           <button type="button" role="tab" id="tabMe" data-kind="me" aria-selected="false">أنت</button>
         </div>
+        <div class="tabs thin" id="bdDiffs" role="tablist" aria-label="الصعوبة"></div>
         <ol class="rows" id="bdRows" hidden></ol>
         <p id="bdState" role="status">نجيب الأسماء…</p>
         <button class="btn" id="bBoardClose" type="button" data-snd="back">سكّر</button>
+      </div>
+    </div>
+
+    <!-- اختيار الصعوبة -->
+    <div class="sheet" id="shDiff" hidden>
+      <div class="panel" role="dialog" aria-labelledby="dfTitle">
+        <h2 class="ttl" id="dfTitle">اختر الصعوبة</h2>
+        <div class="dfl" id="dfList"></div>
+        <button class="btn" id="bDiffClose" type="button" data-snd="back">رجوع</button>
       </div>
     </div>
 

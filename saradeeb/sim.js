@@ -17,13 +17,15 @@ const hyp = (x, y) => Math.sqrt(x * x + y * y);
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 6.283185307; while (d < -Math.PI) d += 6.283185307; return d; };
 
 /* تشكيلة الموجة: ثابتة من (seed, wave, n) عشان الهوست الجديد يكمل من نفس الطابور */
-function buildWave(seed, w, n) {
-  if (w > 0 && w % 5 === 0) return [[MID.indexOf(D.bossIds[((w / 5 - 1) | 0) % 4]), 0]];
+const CHAMP_NO = { bomber: 1, blob: 1, blobling: 1, pot: 1 };
+function buildWave(seed, w, n, diff) {
+  if (w > 0 && w % 5 === 0) return [[MID.indexOf(D.bossIds[((w / 5 - 1) | 0) % 4]), 0, 0]];
+  const df = D.diffs[diff | 0] || D.diffs[0];
   const rnd = W.rng(W.mix(seed, w, n)), out = [], types = [];
-  let budget = R.budget(w, n);
+  let budget = R.budget(w, n) * df.budget;
   for (const id of MID) { const d = D.monsters[id]; if (d.cost > 0 && !d.boss && d.minWave <= w) types.push(d); }
   const wt = types.map(d => (0.5 + rnd()) * (d.minWave === w ? 2.2 : 1) * (d.minWave >= w - 2 ? 1.3 : 1));
-  const eliteP = w >= R.eliteFrom ? Math.min(0.3, 0.05 + 0.012 * (w - R.eliteFrom)) : 0;
+  const eliteP = w >= df.eliteFrom ? Math.min(0.3 + df.elite, 0.05 + 0.012 * Math.max(0, w - R.eliteFrom) + df.elite) : 0;
   for (let guard = 0; budget >= 1 && guard < 500; guard++) {
     let tot = 0;
     for (let i = 0; i < types.length; i++) if (types[i].cost <= budget) tot += wt[i];
@@ -32,7 +34,14 @@ function buildWave(seed, w, n) {
     for (let i = 0; i < types.length; i++) { if (types[i].cost > budget) continue; k = i; r -= wt[i]; if (r <= 0) break; }
     const d = types[k], el = eliteP > 0 && rnd() < eliteP && d.cost * R.eliteCost <= budget ? 1 : 0;
     budget -= d.cost * (el ? R.eliteCost : 1);
-    out.push([MID.indexOf(d.sprite), el]);
+    out.push([MID.indexOf(d.sprite), el, 0]);
+  }
+  /* النخبة: نرقّي وحش واحد من نص الطابور. عشوائيتها لحالها عشان ما تغيّر تشكيلة الموجة */
+  if (w >= R.champFrom) {
+    const cr = W.rng(W.mix(seed, w, 0xC4A)), ok = [];
+    const a = Math.floor(out.length * 0.35), b = Math.max(a + 1, Math.ceil(out.length * 0.7));
+    for (let i = a; i < b && i < out.length; i++) if (!CHAMP_NO[MID[out[i][0]]]) ok.push(i);
+    if (ok.length) { const e = out[ok[Math.floor(cr() * ok.length)]]; e[1] = 0; e[2] = 1 + Math.floor(cr() * D.champs.length); }
   }
   return out;
 }
@@ -43,7 +52,7 @@ const rand = o.rand || Math.random;
 const sim = {
   role: o.role || 'solo', mySlot: (o.mySlot | 0) & 3, seed: (o.seed >>> 0) || 1, run: 1, T: 0, Tr: 0, lt: 0,
   ready: false, phase: 'lobby', phaseEnd: 0, phaseLeft: 0, wave: 0, depth: 1, bossIn: 5, n: 1, q: 0, nextId: 1,
-  left: 0, teamGold: 0, boss: null, map: null, pub: false,
+  left: 0, teamGold: 0, boss: null, map: null, pub: false, diff: Math.max(0, Math.min(D.diffs.length - 1, o.diff | 0)),
   players: [null, null, null, null], me: null,
   monsters: [], projs: [], drops: [], hazards: [], telegraphs: [], fx: [],
   shop: { open: false, cards: [], rerollPrice: R.reroll, potionPrice: R.potion, ready: false },
@@ -214,7 +223,7 @@ function strike(m, base, o) {
 /* موت وحش (يشتغل عند الكل): مؤثرات + حساب قتلاتي + انفجار التطويرة */
 function onDeath(m, slot) {
   if (m.type === 'pot') sim.fx.push({ type: 'potbreak', x: m.x, y: m.y, v: m.v | 0 });
-  else sim.fx.push({ type: 'kill', x: m.x, y: m.y, mtype: m.type, boss: !!m.boss });
+  else sim.fx.push({ type: 'kill', x: m.x, y: m.y, mtype: m.type, boss: !!m.boss, champ: !!m.champ });
   if (slot !== sim.mySlot || m.type === 'pot') return;
   const h = sim.me; h.kills++;
   if (up('boom')) {
@@ -588,16 +597,20 @@ function setupMon(m) {
   const d = D.monsters[m.type] || D.monsters.scarab;
   m.d = d; m.r = d.r; m.cr = Math.min(d.r, 7); m.fly = !!d.fly; m.boss = !!d.boss;
   m.elite = !!(m.flags & 1); m.summon = !!(m.flags & 32);
+  const df = D.diffs[sim.diff] || D.diffs[0];
+  const ch = (m.flags & 64) && !m.boss ? D.champs[(m.flags >> 7) & 3] || D.champs[0] : null;
+  m.champ = ch ? 1 + ((m.flags >> 7) & 3) : 0; m.size = ch ? ch.size : 1;
+  if (ch && ch.size > 1.5) { m.r = Math.round(d.r * 1.3); m.cr = Math.min(m.r, 8); }
   const w = Math.max(1, sim.wave), wl = Math.min(w, R.lateFrom), late = w > R.lateFrom ? 1 + R.late * (w - R.lateFrom) : 1;
   if (m.boss) {
     const cyc = Math.max(0, Math.floor((w / 5 - 1) / 4));
-    m.dmgMul = 1 + R.bossCycleDmg * cyc; m.hpMul = Math.pow(sim.n, R.bossHpPow) * (1 + R.bossCycleHp * cyc);
+    m.dmgMul = (1 + R.bossCycleDmg * cyc) * df.dmg; m.hpMul = Math.pow(sim.n, R.bossHpPow) * (1 + R.bossCycleHp * cyc) * df.hp;
   } else if (d.ai === 'none') { m.dmgMul = 1; m.hpMul = 1; }
   else {
-    m.dmgMul = (1 + R.dmgWave * (wl - 1)) * late * (m.elite ? R.eliteDmg : 1);
-    m.hpMul = (1 + R.hpWave * (wl - 1)) * (1 + R.hpPerN * (sim.n - 1)) * late * (m.elite ? R.eliteHp : 1);
+    m.dmgMul = (1 + R.dmgWave * (wl - 1)) * late * (m.elite ? R.eliteDmg : 1) * df.dmg * (ch ? R.champDmg * ch.dmg : 1);
+    m.hpMul = (1 + R.hpWave * (wl - 1)) * (1 + R.hpPerN * (sim.n - 1)) * late * (m.elite ? R.eliteHp : 1) * df.hp * (ch ? R.champHp * ch.hp : 1);
   }
-  m.speed = d.speed * (m.boss || d.ai === 'none' ? 1 : 1 + Math.min(R.spdMax, R.spdWave * (w - 1)));
+  m.speed = d.speed * (m.boss || d.ai === 'none' ? 1 : (1 + Math.min(R.spdMax, R.spdWave * (w - 1))) * df.spd * (ch ? ch.spd : 1));
   m.dmg = Math.round(d.dmg * m.dmgMul);
 }
 function addMonster(type, x, y, o) {
@@ -605,7 +618,9 @@ function addMonster(type, x, y, o) {
     flags: 0, slowT: 0, hasteT: 0, hasteMul: 1, spawnDur: R.spawnTele, dead: false, born: sim.T, kx: 0, ky: 0 };
   if (o && o.elite) m.flags |= 1;
   if (o && o.summon) m.flags |= 32;
+  if (o && o.champ > 0) m.flags |= 64 | (((o.champ - 1) & 3) << 7);
   setupMon(m);
+  if (m.champ) sim.fx.push({ type: 'champ', mtype: m.type, kind: m.champ - 1 });
   m.maxHp = m.hp = Math.max(1, Math.round(m.d.hp * m.hpMul));
   if (type === 'pot') { m.st = 'walk'; m.v = m.id & 1; m.spawnDur = 0; }
   else {
@@ -657,7 +672,11 @@ function kill(m, slot, quiet) {
       for (const q of sim.monsters.slice()) if (q.type !== 'pot') kill(q, -1, true);
     } else {
       if (!m.summon) { H.goldCarry += m.d.gold * (m.elite ? R.eliteGold : 1) * H.goldScale; const v = Math.floor(H.goldCarry); H.goldCarry -= v; dropGold(m.x, m.y, v); }
-      if (hrnd() < R.heartChance) addDrop('heart', m.x, m.y, R.heart);
+      if (m.champ) {
+        const pile = R.champPile * R.income(sim.wave);
+        for (let k = 0; k < 4; k++) { const a = k / 4 * 6.283 + 0.6; addDrop('gem', m.x + Math.cos(a) * 11, m.y + Math.sin(a) * 11, Math.ceil(pile / 4)); }
+        addDrop('heart', m.x, m.y, R.heart);
+      } else if (hrnd() < R.heartChance) addDrop('heart', m.x, m.y, R.heart);
       if (m.d.split) for (let k = 0; k < m.d.split.n; k++) addMonster(m.d.split.type, m.x + (k ? 6 : -6), m.y, { quick: true, summon: true, elite: m.elite });
     }
   }
@@ -719,7 +738,7 @@ const hx = {
 
 /* ================================================================ الهوست: الموجات والمراحل */
 function prepWave() {
-  H.queue = buildWave(sim.seed, sim.wave, sim.n);
+  H.queue = buildWave(sim.seed, sim.wave, sim.n, sim.diff);
   let g = 0;
   for (const e of H.queue) g += D.monsters[MID[e[0]]].gold * (e[1] ? R.eliteGold : 1);
   H.goldScale = g > 0 ? R.income(sim.wave) / g : 0;
@@ -776,7 +795,7 @@ function spawnTick() {
       const nx = sp.x + (hrnd() - 0.5) * 36, ny = sp.y + (hrnd() - 0.5) * 36;
       if (W.free(sim.map, nx, ny, Math.min(d.r, 7) + 1, d.fly ? 2 : 1)) { x = nx; y = ny; break; }
     }
-    const m = addMonster(type, x, y, { elite: e[1] });
+    const m = addMonster(type, x, y, { elite: e[1], champ: e[2] | 0 });
     if (m.boss) { m.spawnDur = 1.2; }
   }
   H.nextGroup = sim.T + R.groupEvery;
@@ -992,7 +1011,7 @@ function snapshot(full) {
   let rb = 0;
   for (const h of sim.players) if (h && h.ready) rb |= 1 << h.slot;
   const s = { t: r3(sim.T), r: sim.run, sd: sim.seed, d: sim.depth, w: sim.wave, ph: PH.indexOf(sim.phase), pe: r3(sim.phaseEnd),
-    n: sim.n, q: sim.q, ni: sim.nextId, l: sim.left, g: sim.teamGold, rb, m: [] };
+    n: sim.n, q: sim.q, ni: sim.nextId, l: sim.left, g: sim.teamGold, rb, df: sim.diff, m: [] };
   for (const m of sim.monsters) {
     if (m.type === 'pot' && !full) continue;
     const stf = ST.indexOf(m.st) | (m.face < 0 ? 4 : 0) | (m.slowT > 0 ? 8 : 0) | (m.hasteT > 0 ? 16 : 0);
@@ -1039,6 +1058,7 @@ function mkGuestMon(row) {
     maxHp: row[6], st: ST[row[4] & 3], stT: 0, face: 1, flashT: 0, v: row[0] & 1, flags: row[7] | 0, slowT: 0, hasteT: 0, hasteMul: 1,
     spawnDur: R.spawnTele, dead: false, born: 0, kx: 0, ky: 0, buf: [], goneAt: 0, vis: false, pred: 0, hitT: -9 };
   setupMon(m);
+  if (m.champ && m.hp >= m.maxHp) sim.fx.push({ type: 'champ', mtype: m.type, kind: m.champ - 1 });
   return m;
 }
 function resetGuest() {
@@ -1074,6 +1094,8 @@ function applyImport(o) {
 function applyHeader(s, first) {
   const ph = PH[s.ph] || 'lobby', prev = sim.phase, runCh = first || s.r !== sim.run;
   const mapCh = runCh || s.sd !== sim.seed || s.d !== sim.depth || !sim.map;
+  const df = Math.max(0, Math.min(D.diffs.length - 1, s.df | 0));
+  if (df !== sim.diff) { sim.diff = df; for (const m of sim.monsters) setupMon(m); }
   sim.wave = s.w; sim.n = s.n; sim.q = s.q; sim.nextId = s.ni; sim.left = s.l; sim.phaseEnd = s.pe;
   if (runCh) { sim.run = s.r; if (!first) resetRun(); seenGold = -1; }
   if (mapCh) { setMap(s.sd, s.d); if (!first) { place(sim.me); floorStart(); } }
@@ -1339,6 +1361,7 @@ sim.setClock = t => {
 sim.setRole = setRole;
 sim.setRoster = setRoster;
 sim.setRoom = r => { sim.pub = !!(r && r.pub); if (sim.pub && sim.role !== 'guest') begin(); };
+sim.setDiff = d => { d = Math.max(0, Math.min(D.diffs.length - 1, d | 0)); if (sim.role === 'guest' || sim.phase !== 'lobby' || sim.pub || d === sim.diff) return false; sim.diff = d; fullDue = true; return true; };
 sim.requestStart = () => { if (sim.role === 'guest') outEv.push([12]); else begin(); };
 sim.requestRestart = () => { if (sim.role === 'guest') outEv.push([13]); else if (sim.phase === 'over') doRestart(); };
 sim.emote = doEmote;
@@ -1356,7 +1379,7 @@ sim.onNet = (from, pkt, fromHost) => {
 };
 sim.summary = () => {
   const h = sim.me;
-  return { wave: sim.wave, depth: sim.depth, kills: h.kills, gold: my.goldTotal, time: Math.round(my.time), hero: h.hero,
+  return { wave: sim.wave, depth: sim.depth, diff: sim.diff, kills: h.kills, gold: my.goldTotal, time: Math.round(my.time), hero: h.hero,
     healed: Math.round(h.healed), revives: h.revives,
     team: sim.players.filter(Boolean).map(p => ({ slot: p.slot, name: p.name, hero: p.hero, kills: p.kills, revives: p.revives, healed: Math.round(p.healed) })) };
 };
