@@ -55,7 +55,7 @@ const sim = {
   left: 0, teamGold: 0, boss: null, map: null, pub: false, diff: Math.max(0, Math.min(D.diffs.length - 1, o.diff | 0)),
   players: [null, null, null, null], me: null,
   monsters: [], projs: [], drops: [], hazards: [], telegraphs: [], fx: [],
-  shop: { open: false, cards: [], rerollPrice: R.reroll, potionPrice: R.potion, ready: false },
+  shop: { open: false, cards: [], rerollPrice: R.reroll, potionPrice: R.potion, ready: false, event: null, free: false },
   netOut: null
 };
 const input = { mx: 0, my: 0, aim: null, aimDist: null, aimAuto: true, fire: false, autoFire: false, special: false };
@@ -74,7 +74,8 @@ let pendingImport = null, rosterInit = false;
 
 function newMy() {
   return { ups: {}, bought: 0, potions: 0, rerolls: 0, atkCd: 0, invT: 0, dash: null, tgt: 0, tgtT: 0, idleT: 0,
-    leech: 0, soul: 0, soulWave: -1, burns: [], goldTotal: 0, oTick: 0, hTick: 0, resT: 0, time: 0, priv: 0, placed: false };
+    leech: 0, soul: 0, soulWave: -1, burns: [], goldTotal: 0, oTick: 0, hTick: 0, resT: 0, time: 0, priv: 0, placed: false,
+    pactHp: 0, rageWave: -1 };
 }
 
 /* ================================================================ الخريطة والأبطال */
@@ -98,15 +99,18 @@ function mkHero(slot, name, heroId, conn) {
   return h;
 }
 function up(id) { const u = D.upgrades[id], v = my.ups[id] || 0; return u.cap ? Math.min(u.cap, v) : v; }
+const COMBO = {}; for (const c of D.combos) COMBO[c.id] = c;
+function combo(id) { const c = COMBO[id]; return !!c && (my.ups[c.a] || 0) > 0 && (my.ups[c.b] || 0) > 0; }
 function recalc() {
   const h = sim.me, hd = D.heroes[h.hero], st = h.stats;
-  st.dmg = 1 + up('dmg') / 100;
+  st.dmg = (1 + up('dmg') / 100) * (my.rageWave === sim.wave ? R.rage : 1);
   st.cd = hd.atk.cd / (1 + up('haste') / 100);
   st.speed = hd.speed * (1 + up('swift') / 100);
+  if (combo('storm')) { st.cd /= 1.1; st.speed *= 1.1; }
   st.crit = up('crit') / 100;
   st.spCd = hd.sp.cd * (1 - up('cdr') / 100);
   st.pick = R.pickR * (1 + up('luck') / 50);
-  const mh = hd.hp + (my.ups.heart || 0);
+  const mh = Math.max(20, hd.hp + (my.ups.heart || 0) - my.pactHp);
   if (mh !== h.maxHp) { if (mh > h.maxHp) h.hp = Math.min(mh, h.hp + mh - h.maxHp); h.maxHp = mh; if (h.hp > mh) h.hp = mh; }
   D.ctxHero = h.hero;
 }
@@ -136,12 +140,13 @@ function hurt(dmg, kind, mid) {
   if (sim.phase !== 'wave') return false;   /* الدكان يجمّد الحركة: ما ينضرب أحد بين الموجات */
   const hd = D.heroes[h.hero];
   if ((kind === 0 || kind === 1) && hd.armor) dmg *= hd.armor;
+  if (my.rageWave === sim.wave) dmg *= R.rage;
   dmg = Math.max(1, Math.round(dmg));
   h.hp -= dmg; my.invT = R.invuln; h.flashT = 0.15;
   sim.fx.push({ type: 'hurt', x: h.x, y: h.y, slot: h.slot, dmg });
   if ((kind === 0 || kind === 1) && mid && up('thorns')) {
     const m = findMon(mid);
-    if (m && hittable(m)) { const d = claim(m, hd.atk.dmg * h.stats.dmg * up('thorns'), 0); sim.fx.push({ type: 'hit', x: m.x, y: m.y, dmg: d, crit: false, mine: true }); }
+    if (m && hittable(m)) { const d = claim(m, hd.atk.dmg * h.stats.dmg * up('thorns') * (combo('revenge') ? 2 : 1), 0); sim.fx.push({ type: 'hit', x: m.x, y: m.y, dmg: d, crit: false, mine: true }); }
   }
   if (h.hp <= 0) goDown();
   return true;
@@ -197,6 +202,7 @@ function strike(m, base, o) {
   const h = sim.me, st = h.stats, direct = !o || o.direct !== false;
   if (m.type === 'pot') { claim(m, 1, 0); return; }
   let dmg = base * st.dmg, flags = 0, crit = false;
+  if (m.slowT > 0 && combo('steam')) dmg *= 1.3;
   if (st.crit > 0 && rand() < st.crit) { dmg *= 2; crit = true; flags |= 1; }
   if (o && o.kb) flags |= 8;
   if (direct && up('frost') && rand() * 100 < up('frost')) flags |= 4;
@@ -204,7 +210,7 @@ function strike(m, base, o) {
   dmg = claim(m, dmg, flags);
   sim.fx.push({ type: 'hit', x, y, dmg, crit, mine: true });
   if (!direct) return;
-  if (up('leech')) { const a = Math.min(my.leech, dmg * up('leech') / 100); if (a > 0) { my.leech -= a; heal(a, true); } }
+  if (up('leech')) { const a = Math.min(my.leech, dmg * up('leech') / 100 * (crit && combo('thirst') ? 2 : 1)); if (a > 0) { my.leech -= a; heal(a, true); } }
   if (up('burn')) my.burns.push({ id, dmg: dmg * up('burn') / 400, n: 4, next: sim.lt + 0.5 });
   if (up('chain') && rand() * 100 < up('chain')) {
     const near = [];
@@ -214,7 +220,7 @@ function strike(m, base, o) {
       if (d < 60) near.push([d, q]);
     }
     near.sort((a, b) => a[0] - b[0]);
-    for (let i = 0; i < 2 && i < near.length; i++) {
+    for (let i = 0, hops = combo('tempest') ? 3 : 2; i < hops && i < near.length; i++) {
       const q = near[i][1], d2 = claim(q, dmg * 0.5, 0);
       sim.fx.push({ type: 'hit', x: q.x, y: q.y, dmg: d2, crit: false, mine: true, chain: [x, y] });
     }
@@ -227,11 +233,11 @@ function onDeath(m, slot) {
   if (slot !== sim.mySlot || m.type === 'pot') return;
   const h = sim.me; h.kills++;
   if (up('boom')) {
-    const dmg = D.heroes[h.hero].atk.dmg * h.stats.dmg * up('boom') / 100, x = m.x, y = m.y;
-    sim.fx.push({ type: 'explode', x, y, r: 26 });
+    const dmg = D.heroes[h.hero].atk.dmg * h.stats.dmg * up('boom') / 100, x = m.x, y = m.y, br = combo('tempest') ? 39 : 26;
+    sim.fx.push({ type: 'explode', x, y, r: br });
     for (const q of sim.monsters.slice()) {
       if (q === m || !hittable(q) || q.type === 'pot' || q.pred) continue;
-      if (hyp(q.x - x, q.y - y) <= 26 + q.r) { const d = claim(q, dmg, 0); sim.fx.push({ type: 'hit', x: q.x, y: q.y, dmg: d, crit: false, mine: true }); }
+      if (hyp(q.x - x, q.y - y) <= br + q.r) { const d = claim(q, dmg, 0); sim.fx.push({ type: 'hit', x: q.x, y: q.y, dmg: d, crit: false, mine: true }); }
     }
   }
 }
@@ -410,7 +416,7 @@ function heroStep(dt) {
   }
   /* تأثيرات دورية */
   if (!h.down) {
-    if (up('regen') && h.hp < h.maxHp) h.hp = Math.min(h.maxHp, h.hp + up('regen') * dt);
+    if (up('regen') && h.hp < h.maxHp) h.hp = Math.min(h.maxHp, h.hp + up('regen') * (combo('roots') ? 2 : 1) * dt);
     for (let i = my.burns.length - 1; i >= 0; i--) {
       const b = my.burns[i];
       if (sim.lt < b.next) continue;
@@ -880,7 +886,7 @@ function onPhase(ph, prev, quiet) {
   const h = sim.me;
   sim.bossIn = sim.wave ? (5 - sim.wave % 5) % 5 : 5;
   if (prev === 'shop' && ph !== 'shop') closeShop();
-  if (ph === 'intro') { if (!quiet) sim.fx.push({ type: 'wave', n: sim.wave, boss: sim.wave % 5 === 0 }); }
+  if (ph === 'intro') { recalc(); if (!quiet) sim.fx.push({ type: 'wave', n: sim.wave, boss: sim.wave % 5 === 0 }); }
   else if (ph === 'clear') {
     if (!quiet) sim.fx.push({ type: 'clear', n: sim.wave });
     if (h.down) getUp(R.clearHp, -1);
@@ -929,6 +935,36 @@ function openShop(priv) {
   sh.cards = rollCards();
   my.priv = priv ? sim.lt + R.joinProtect : 0;
   if (priv) h.protect = R.joinProtect;
+  sh.event = null; sh.free = false;
+  if (!priv) rollEvent();
+}
+/* حدث الدكان: نوعه ثابت من (الخريطة، الموجة) فكل الربع يشوفون نفس الحدث، وكل واحد يقرر لنفسه */
+function rollEvent() {
+  const sh = sim.shop, h = sim.me;
+  if (sim.wave < R.eventFrom) return;
+  const er = W.rng(W.mix(sim.seed, sim.wave, 0xE7E + sim.run));
+  if (er() >= R.eventChance) return;
+  let tot = 0; for (const k in D.events) tot += D.events[k].w;
+  let r = er() * tot, kind = 'chest';
+  for (const k in D.events) { r -= D.events[k].w; if (r <= 0) { kind = k; break; } }
+  const base = D.heroes[h.hero].hp, cost = Math.round(base * R.bloodHp);
+  if (kind === 'oasis' && h.hp >= h.maxHp) kind = 'chest';
+  if (kind === 'blood' && my.pactHp + cost > base * R.bloodMax) kind = 'chest';
+  const ev = { kind, done: false, g: 0, hp: 0 };
+  if (kind === 'chest') sh.free = true;
+  else if (kind === 'oasis') { if (!h.down) h.hp = h.maxHp; ev.done = true; }
+  else if (kind === 'blood') { ev.g = Math.round(R.bloodGold * R.income(sim.wave)); ev.hp = cost; }
+  sh.event = ev;
+  sim.fx.push({ type: 'event', kind });
+}
+function takeEvent() {
+  const sh = sim.shop, h = sim.me, ev = sh.event;
+  if (!sh.open || !ev || ev.done || !D.events[ev.kind].ask) return false;
+  if (ev.kind === 'blood') { h.gold += ev.g; my.goldTotal += ev.g; my.pactHp += ev.hp; recalc(); }
+  else if (ev.kind === 'rage') my.rageWave = sim.wave + 1;
+  ev.done = true; my.idleT = 0;
+  sim.fx.push({ type: 'event', kind: ev.kind, taken: true });
+  return true;
 }
 function closeShop() {
   const h = sim.me;
@@ -937,11 +973,14 @@ function closeShop() {
 }
 function buy(i) {
   const sh = sim.shop, h = sim.me, c = sh.cards[i];
-  if (!sh.open || !c || c.sold || h.gold < c.price) return false;
-  const u = D.upgrades[c.id];
-  h.gold -= c.price; c.sold = true; my.bought++; my.idleT = 0;
+  const price = sh.free ? 0 : c ? c.price : 0;
+  if (!sh.open || !c || c.sold || h.gold < price) return false;
+  const u = D.upgrades[c.id], had = D.combos.filter(k => combo(k.id)).map(k => k.id);
+  h.gold -= price; c.sold = true; my.idleT = 0;
+  if (sh.free) sh.free = false; else my.bought++;          /* الكرت المجاني ما يغلّي الباقي */
   my.ups[c.id] = (my.ups[c.id] || 0) + u.val[c.rarity];
   recalc();
+  for (const k of D.combos) if (combo(k.id) && !had.includes(k.id)) sim.fx.push({ type: 'combo', id: k.id });
   for (const o of sh.cards) if (!o.sold) o.price = Math.round(D.upgrades[o.id].base[o.rarity] * (1 + R.priceStep * my.bought));
   sim.fx.push({ type: 'buy', id: c.id });
   return true;
@@ -1085,6 +1124,7 @@ function applyImport(o) {
   for (const id of D.upgradeIds) { const v = +src[id]; if (v > 0 && isFinite(v)) ups[id] = Math.min(v, 9999); }
   const nn = v => Math.max(0, v | 0);
   my.ups = ups; my.bought = nn(o.bought); my.potions = nn(o.potions); my.goldTotal = nn(o.goldTotal);
+  my.pactHp = Math.min(nn(o.pact), Math.round(D.heroes[h.hero].hp * R.bloodMax)); my.rageWave = o.rage > 0 ? o.rage | 0 : -1;
   h.gold = nn(o.gold); h.kills = nn(o.kills); h.revives = nn(o.revives); h.healed = nn(o.healed);
   recalc();
   if (o.hpFrac === 0) { h.hp = 0; h.down = true; h.reviveP = 0; my.resT = 0; }
@@ -1135,7 +1175,7 @@ function onSnap(s) {
     if (b.length && b[b.length - 1].t >= s.t) b.length = 0;
     b.push({ t: s.t, x: row[1], y: row[2], st: row[4] & 3, face: row[4] & 4 ? -1 : 1 });
     if (b.length > 8) b.shift();
-    m.hpNet = row[3]; m.goneAt = 0;
+    m.hpNet = row[3]; m.goneAt = 0; m.slowT = row[4] & 8 ? 1 : 0;
     if (row.length >= 8) { m.maxHp = row[6]; if (m.flags !== row[7]) { m.flags = row[7] | 0; setupMon(m); } }
   }
   for (const m of G.mons.values()) if (!got.has(m.id) && !m.goneAt && (s.f || m.type !== 'pot')) m.goneAt = s.t;
@@ -1365,7 +1405,8 @@ sim.setDiff = d => { d = Math.max(0, Math.min(D.diffs.length - 1, d | 0)); if (s
 sim.requestStart = () => { if (sim.role === 'guest') outEv.push([12]); else begin(); };
 sim.requestRestart = () => { if (sim.role === 'guest') outEv.push([13]); else if (sim.phase === 'over') doRestart(); };
 sim.emote = doEmote;
-sim.buy = buy; sim.buyPotion = buyPotion; sim.reroll = reroll; sim.setReady = setReady;
+sim.buy = buy; sim.buyPotion = buyPotion; sim.reroll = reroll; sim.setReady = setReady; sim.takeEvent = takeEvent;
+sim.combos = () => D.combos.filter(k => combo(k.id)).map(k => k.id);
 sim.onNet = (from, pkt, fromHost) => {
   if (!pkt || typeof pkt !== 'object' || from === sim.mySlot || !(from >= 0 && from <= 3)) return;
   /* القناة عامة: أي رسالة خربانة أو مزوّرة نتجاهلها وما نخليها تطيّح اللعبة */
@@ -1386,11 +1427,12 @@ sim.summary = () => {
 sim.exportMe = () => {
   const h = sim.me;
   return { run: sim.run, wave: sim.wave, hero: h.hero, ups: Object.assign({}, my.ups), bought: my.bought, potions: my.potions,
-    gold: h.gold, goldTotal: my.goldTotal, kills: h.kills, revives: h.revives, healed: Math.round(h.healed), hpFrac: r3(h.hp / h.maxHp) };
+    gold: h.gold, goldTotal: my.goldTotal, kills: h.kills, revives: h.revives, healed: Math.round(h.healed), hpFrac: r3(h.hp / h.maxHp),
+    pact: my.pactHp, rage: my.rageWave };
 };
 sim.importMe = o => { if (o && typeof o === 'object') pendingImport = o; };
 sim.upgrades = () => Object.assign({}, my.ups);
-sim._dbg = { H, G, my: () => my, hostile, hz, give: g => { sim.me.gold += g; }, kill, addMonster };
+sim._dbg = { H, G, my: () => my, hostile, hz, give: g => { sim.me.gold += g; }, kill, addMonster, strike };
 
 sim.me = sim.players[sim.mySlot] = mkHero(sim.mySlot, o.name || '', o.hero || 'knight', true);
 recalc();

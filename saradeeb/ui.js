@@ -31,6 +31,7 @@ const T = {
   bdLoad: 'نجيب الأسماء…', bdErr: 'ما قدرنا نجيب القائمة، جرّب بعدين', bdEmpty: 'محد لعب هالأسبوع، كن الأول!',
   leaveCoop: 'تطلع من الغرفة؟', leaveSolo: 'تطلع من الجولة؟', on: 'شغّال', off: 'طافي', wave: 'الموجة',
   ready: 'جاهز', readyOn: 'جاهز ✓', sold: 'اشتريت',
+  shopTitle: 'الدكان', free: 'ببلاش', evTake: 'اقبل', evDone: 'تم',
   diff: 'الصعوبة: ', dfBest: 'أحسن رقم: ', over: 'خلصت الجولة', stDiff: 'أعلى موجة · ',
   stRuns: 'جولات لعبتها', stKills: 'وحوش قتلتها', stGold: 'ذهب جمعته', stNone: 'ما لعبت فيه', saved: 'نزّلنا الصورة عندك',
   shareRes: 'وصلت الموجة {n} في سراديب! تقدر تعدّيني؟'
@@ -609,10 +610,18 @@ function shop(s) {
   }
   const hint = s.hint === true ? say('shopHint', 'اختر تطويرة وبعدين اضغط جاهز') : s.hint;
   hid(E.shHint, !hint); if (hint) tx(E.shHint, hint);
+  /* حدث الدكان */
+  const ev = s.event && typeof s.event === 'object' ? s.event : null;
+  hid(E.shEvent, !ev); cls(E.shop, 'hasev', !!ev); tx(E.shTitle, ev && ev.name ? ev.name : T.shopTitle);
+  if (ev) {
+    tx(E.evDesc, ev.desc || '');
+    const ask = !!ev.ask; hid(E.bEvent, !ask); cls(E.shEvent, 'done', ask && !!ev.done);
+    if (ask) { E.bEvent.disabled = !!ev.done; tx(E.bEvent, ev.done ? T.evDone : T.evTake); cls(E.bEvent, 'gold', !ev.done); }
+  }
   /* الكروت: ما نعيد بناءها إلا لو تغيرت، عشان الضغطة ما تضيع */
   const cards = Array.isArray(s.cards) ? s.cards : [];
   let sig = '';
-  for (const c of cards) sig += c ? [c.id, c.rarity, c.price, c.sold ? 1 : 0, c.afford === false ? 0 : 1, c.name, c.desc, c.icon].join('~') + '|' : '|';
+  for (const c of cards) sig += c ? [c.id, c.rarity, c.price, c.sold ? 1 : 0, c.afford === false ? 0 : 1, c.name, c.desc, c.icon, c.free ? 1 : 0, c.tag ? c.tag.text : ''].join('~') + '|' : '|';
   if (E.shCards._sig !== sig) {
     E.shCards._sig = sig; E.shCards.textContent = '';
     cards.forEach((c, i) => {
@@ -622,8 +631,12 @@ function shop(s) {
       b.type = 'button'; b.dataset.i = i; b.dataset.snd = 'none';
       const ic = mk('span', 'cic'); ic.appendChild(mkIcon(c.icon || up.icon || 'ic_' + c.id, 'ui_gem', 0)); b.appendChild(ic);
       const t = mk('span', 'ctx'), n = mk('span', 'cn', c.name || up.name || c.id || ''); n.appendChild(doc.createTextNode(' ')); n.appendChild(mk('em', '', RARITY[r]));
-      t.appendChild(n); t.appendChild(mk('span', 'cds', c.desc || '')); b.appendChild(t);
-      const p = mk('span', 'cp'); p.appendChild(mkIcon('ic_coin', 'ui_coin', 32)); p.appendChild(mk('b', 'num', Math.round(num(c.price)))); b.appendChild(p);
+      t.appendChild(n); t.appendChild(mk('span', 'cds', c.desc || ''));
+      if (c.tag && c.tag.text) t.appendChild(mk('span', 'ctag' + (c.tag.done ? ' on' : ''), c.tag.text));
+      b.appendChild(t);
+      const p = mk('span', 'cp' + (c.free ? ' free' : ''));
+      if (c.free) p.appendChild(mk('b', '', T.free)); else { p.appendChild(mkIcon('ic_coin', 'ui_coin', 32)); p.appendChild(mk('b', 'num', Math.round(num(c.price)))); }
+      b.appendChild(p);
       b.appendChild(mk('span', 'stamp', T.sold));
       E.shCards.appendChild(b);
     });
@@ -922,6 +935,7 @@ function setup() {
   on('bPotion', () => clickPrice(E.bPotion, num(st.shop.potionPrice, 20), 'potion'));
   on('bReroll', () => clickPrice(E.bReroll, num(st.shop.rerollPrice, 10), 'reroll', 'reroll'));
   on('bReady', () => act('ready', { on: !st.shop.ready }));
+  on('bEvent', () => { const e = st.shop && st.shop.event; if (e && e.ask && !e.done) act('event'); });
   for (const id of ['shPause', 'shHow', 'shBoard', 'shConfirm', 'shDiff']) E[id].addEventListener('click', e => { if (e.target === E[id]) onEsc(); });
   /* صوت الأزرار */
   E.ui.addEventListener('click', e => {
