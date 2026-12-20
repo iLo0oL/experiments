@@ -52,7 +52,7 @@ const rand = o.rand || Math.random;
 const sim = {
   role: o.role || 'solo', mySlot: (o.mySlot | 0) & 3, seed: (o.seed >>> 0) || 1, run: 1, T: 0, Tr: 0, lt: 0,
   ready: false, phase: 'lobby', phaseEnd: 0, phaseLeft: 0, wave: 0, depth: 1, bossIn: 5, n: 1, q: 0, nextId: 1,
-  left: 0, teamGold: 0, boss: null, map: null, pub: false, diff: Math.max(0, Math.min(D.diffs.length - 1, o.diff | 0)),
+  left: 0, teamGold: 0, boss: null, map: null, pub: false, daily: !!o.daily, diff: Math.max(0, Math.min(D.diffs.length - 1, o.diff | 0)),
   players: [null, null, null, null], me: null,
   monsters: [], projs: [], drops: [], hazards: [], telegraphs: [], fx: [],
   shop: { open: false, cards: [], rerollPrice: R.reroll, potionPrice: R.potion, ready: false, event: null, free: false },
@@ -939,9 +939,11 @@ function rollCards() {
     if (u.cap && (my.ups[id] || 0) >= u.cap) return false;
     return !u.heroes || u.heroes.includes(h.hero);
   });
+  /* تحدي اليوم: كروت الدكان من بذرة اليوم (نفس الموجة ونفس عدد التبديلات = نفس الكروت لكل اللاعبين) */
+  const rnd = sim.daily ? W.rng(W.mix(sim.seed, sim.wave, 0x5B0B + my.rerolls)) : rand;
   const cards = [];
   for (let guard = 0; cards.length < 3 && pool.length && guard < 40; guard++) {
-    const k = (rand() * pool.length) | 0, id = pool[k], u = D.upgrades[id], rr = rand() * 100;
+    const k = (rnd() * pool.length) | 0, id = pool[k], u = D.upgrades[id], rr = rnd() * 100;
     const rar = rr < R.rarity.common ? 'common' : rr < R.rarity.common + R.rarity.rare ? 'rare' : 'epic';
     if (u.val[rar] === undefined) continue;
     pool.splice(k, 1);
@@ -1442,7 +1444,7 @@ sim.onNet = (from, pkt, fromHost) => {
 };
 sim.summary = () => {
   const h = sim.me;
-  return { wave: sim.wave, depth: sim.depth, diff: sim.diff, kills: h.kills, gold: my.goldTotal, time: Math.round(my.time), hero: h.hero,
+  return { wave: sim.wave, depth: sim.depth, diff: sim.diff, daily: sim.daily, kills: h.kills, gold: my.goldTotal, time: Math.round(my.time), hero: h.hero,
     healed: Math.round(h.healed), revives: h.revives,
     team: sim.players.filter(Boolean).map(p => ({ slot: p.slot, name: p.name, hero: p.hero, kills: p.kills, revives: p.revives, healed: Math.round(p.healed) })) };
 };

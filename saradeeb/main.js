@@ -27,6 +27,7 @@ function loadProfile() {
   p.diff = Math.max(0, Math.min(D.diffs.length - 1, p.diff | 0));
   p.stats = Object.assign({ runs: 0, kills: 0, gold: 0 }, p.stats);
   /* كتاب الوحوش {نوع: كم قتلت} + عدادات الإنجازات + الألقاب المفتوحة + اللقب المختار */
+  p.daily = Object.assign({ day: '', best: 0, tries: 0, streak: 0, last: '', top: 0 }, p.daily);
   if (!p.book || typeof p.book !== 'object') p.book = {};
   p.ach = Object.assign({ boss: 0, champ: 0, revives: 0, falcon: 0 }, p.ach);
   if (!p.ach.combos || typeof p.ach.combos !== 'object') p.ach.combos = {};
@@ -38,11 +39,20 @@ const prof = loadProfile();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(prof)); } catch (e) { /* خاص/ممتلي */ } }
 let triedCode = '';
 function rejoinInfo() { const r = prof.run; return r && r.code && !r.gone && Date.now() - r.at < 180000 ? { code: r.code } : null; }
+/* ------------------------------------------------------------------ تحدي اليوم
+   كل يوم سرداب واحد لكل اللاعبين (البذرة من التاريخ). اليوم يتبدل منتصف الليل بتوقيت الرياض. */
+const dayKey = t => new Date((t == null ? Date.now() : t) + 3 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
+const prevDay = d => dayKey(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)) - 86400e3);
+const daySeed = d => ((Math.imul(parseInt(d, 10) | 0, 0x9E3779B1) ^ 0x5AD1B) >>> 0) || 1;
+function dailyToday() { const d = prof.daily, k = dayKey(); if (d.day !== k) { d.day = k; d.best = 0; d.tries = 0; } return d; }
+/* السلسلة حيّة إذا لعب اليوم أو أمس */
+function dailyInfo() { const d = dailyToday(); return { best: d.best | 0, tries: d.tries | 0, streak: d.last === d.day || d.last === prevDay(d.day) ? d.streak | 0 : 0 }; }
+let dailyDay = '';
 function titleVal(t) { let v = 0; try { v = Math.floor(+t.get(prof)) || 0; } catch (e) { v = 0; } return v; }
 const titleRows = () => D.titles.map(t => ({ id: t.id, name: t.name, desc: t.desc, need: t.need, have: Math.min(t.need, titleVal(t)), open: !!prof.titles[t.id] }));
 function pushProfile() {
   UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, stats: prof.stats, diff: prof.diff, rejoin: sim ? null : rejoinInfo(),
-    book: prof.book, titles: titleRows(), title: prof.title });
+    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo() });
 }
 /* نفحص الإنجازات ونفتح الألقاب الجديدة. وقت اللعب التنبيه قصير عشان ما يغطي الشاشة */
 let bookDirty = false;
@@ -78,6 +88,7 @@ function newSim(o) {
   sim = Sim.create(Object.assign({ seed: (Math.random() * 4294967295) >>> 0, name: prof.name, hero: prof.hero }, o));
   prevPhase = ''; prevShop = false; prevWave = 0; shopSig = ''; overShown = false; afkWarned = false; acc = 0; last = now();
   firstRun = prof.stats.runs === 0; lobDiff = sim.diff; champAt = -1;
+  statsDone = -1;         /* محاكاة جديدة = جولة جديدة تنحسب (كانت الجولة الثانية «لحالك» بعد الرجوع للقائمة ما تنحسب) */
   D.ctxHero = prof.hero;
 }
 function startSolo(toastText, diff) {
@@ -89,6 +100,17 @@ function startSolo(toastText, diff) {
   sim.requestStart();
   UI.screen('game');
   if (toastText) UI.toast(toastText, 'info');
+}
+
+function startDaily() {
+  if (sess) sess.leave(true);
+  destroySim();
+  solo = true; dailyDay = dayKey();
+  newSim({ mySlot: 0, role: 'solo', diff: 0, seed: daySeed(dailyDay), daily: true });
+  sim.setRoster([{ slot: 0, name: prof.name, hero: prof.hero, conn: true }]);
+  sim.requestStart();
+  UI.screen('game');
+  UI.toast(say('daily'), 'info');
 }
 
 /* ------------------------------------------------------------------ الغرف */
@@ -175,13 +197,19 @@ function endRunStats() {
   const s = sim.summary();
   prof.stats.runs++; prof.stats.kills += s.kills; prof.stats.gold += s.gold;
   if (sim.me) prof.ach.revives += sim.me.revives | 0;
+  let dBest = false;
+  if (s.daily && dailyDay === dayKey()) {       /* اللي عدّى منتصف الليل وهو يلعب: رقمه يروح لقائمة أمس بس */
+    const d = dailyToday(); d.tries++;
+    if (s.wave > d.best) { d.best = s.wave; dBest = d.tries > 1; }
+    if (d.last !== d.day) { d.streak = d.last === prevDay(d.day) ? (d.streak | 0) + 1 : 1; d.last = d.day; d.top = Math.max(d.top | 0, d.streak); }
+  }
   const di = s.diff | 0, isBest = s.wave > (prof.best.byDiff[di] | 0);       /* الرقم الجديد يُحسب لكل صعوبة لحالها */
   if (isBest) prof.best.byDiff[di] = s.wave;
   if (s.wave > prof.best.wave) prof.best.wave = s.wave;
   if (s.wave > (prof.best.byHero[s.hero] || 0)) prof.best.byHero[s.hero] = s.wave;
   bookDirty = false; save();
   checkTitles();
-  return { s, isBest };
+  return { s, isBest, dBest };
 }
 function isoWeek() {
   const d = new Date(), t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
@@ -190,7 +218,8 @@ function isoWeek() {
   const y = t.getUTCFullYear(), w = Math.ceil(((t - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
   return y + 'w' + String(w).padStart(2, '0');
 }
-const boardId = (kind, diff) => 'srd-' + isoWeek() + '-' + (kind === 'team' ? 'team' : 'solo') + ((D.diffs[diff | 0] || D.diffs[0]).board || '');
+const dailyBoard = day => 'srd-d' + (day || dayKey());
+const boardId = (kind, diff) => diff === 'd' ? dailyBoard() : 'srd-' + isoWeek() + '-' + (kind === 'team' ? 'team' : 'solo') + ((D.diffs[diff | 0] || D.diffs[0]).board || '');
 async function api(path, body) {
   const r = await fetch(SERVER + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   if (!r.ok) throw new Error(r.status);
@@ -198,7 +227,7 @@ async function api(path, body) {
 }
 const rows = d => (d.top || []).map(r => ({ name: r.name, wave: Math.floor((86400 - r.v) / 1000), me: !!r.me }));
 function showBoard(kind, diff) {
-  diff = Math.max(0, Math.min(D.diffs.length - 1, diff | 0));
+  if (diff === 'd') kind = 'solo'; else diff = Math.max(0, Math.min(D.diffs.length - 1, diff | 0));
   UI.board({ kind, diff, rows: [], state: 'loading' });
   api('/api/scores/' + boardId(kind, diff) + '?p=' + encodeURIComponent(prof.pid)).then(
     d => UI.board({ kind, diff, rows: rows(d), state: 'ok' }), () => UI.board({ kind, diff, rows: [], state: 'error' }));
@@ -206,16 +235,18 @@ function showBoard(kind, diff) {
 function submitScore(s, team, done) {
   const v = Math.max(10, 86400 - (Math.min(86, s.wave) * 1000 + Math.min(999, s.kills)));
   if (s.wave < 1) return;
-  api('/api/scores/' + boardId(team ? 'team' : 'solo', s.diff), { p: prof.pid, name: prof.name.slice(0, 16), v }).then(d => { if (d && d.me) done(d.me.rank); }, () => {});
+  api('/api/scores/' + (s.daily ? dailyBoard(dailyDay) : boardId(team ? 'team' : 'solo', s.diff)), { p: prof.pid, name: prof.name.slice(0, 16), v }).then(d => { if (d && d.me) done(d.me.rank); }, () => {});
 }
 function showOver() {
   if (overShown || !sim) return;
   overShown = true;
   const r = endRunStats(), s = r ? r.s : sim.summary(), team = !solo && s.team.length > 1;
   delete prof.run; save();
-  const o = { wave: s.wave, depth: s.depth, diff: s.diff | 0, kills: s.kills, gold: s.gold, time: s.time, best: prof.best.byDiff[s.diff | 0] | 0, isBest: !!(r && r.isBest), canRestart: true, rank: null, mates: team ? s.team : [] };
+  const o = { wave: s.wave, depth: s.depth, diff: s.diff | 0, kills: s.kills, gold: s.gold, time: s.time, best: s.daily ? prof.daily.best | 0 : prof.best.byDiff[s.diff | 0] | 0, isBest: !!(r && (s.daily ? r.dBest : r.isBest)), canRestart: true, rank: null, mates: team ? s.team : [],
+    daily: !!s.daily, streak: s.daily ? dailyInfo().streak : 0 };
   UI.over(o); UI.screen('over'); music('menu');
-  if (r && r.isBest) UI.toast(say('best'), 'good');
+  if (r && (s.daily ? r.dBest : r.isBest)) UI.toast(say(s.daily ? 'dailyBest' : 'best'), 'good');
+  pushProfile();
   submitScore(s, team, rank => { if (overShown) { o.rank = rank; UI.over(o); } });
 }
 
@@ -233,6 +264,7 @@ function onAction(a, p) {
     case 'join': if (!sim) { quickMode = false; triedCode = String(p.code); ensureSession().join(p.code); } break;
     case 'rejoin': { const r = rejoinInfo(); if (r && !sim) { quickMode = false; triedCode = String(r.code); ensureSession().join(r.code); } break; }
     case 'solo': if (!sim) { prof.diff = Math.max(0, Math.min(D.diffs.length - 1, (p && p.diff) | 0)); save(); startSolo('', prof.diff); } break;
+    case 'daily': if (!sim) startDaily(); break;
     case 'diff': if (sim && !solo && sim.setDiff(p && p.diff)) pushLobby(); break;
     case 'start': if (sim) sim.requestStart(); break;
     case 'leave': leaveRoom(); break;
@@ -251,7 +283,7 @@ function onAction(a, p) {
     case 'event': if (sim) sim.takeEvent(); break;
     case 'reroll': if (sim && !sim.reroll()) UI.toast(say('needGold'), 'bad'); break;
     case 'ready': if (sim) sim.setReady(p.on !== false); break;
-    case 'again': if (sim) sim.requestRestart(); break;
+    case 'again': if (sim && sim.daily) startDaily(); else if (sim) sim.requestRestart(); break;
     case 'pause': if (sim && solo) paused = true; break;
     case 'resume': paused = false; break;
     case 'opt':
