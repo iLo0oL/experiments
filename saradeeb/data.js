@@ -260,7 +260,8 @@ const titles = [
   { id: 'alch', name: 'كيميائي', desc: 'كمّل التركيبات الست كلها', need: 6, get: p => keys(p.ach.combos) },
   { id: 'falconer', name: 'صقّار', desc: 'اشترِ الصقر من الدكان', need: 1, get: p => p.ach.falcon },
   { id: 'scholar', name: 'عالِم وحوش', desc: 'قابل كل الوحوش والزعماء', need: bookIds.length, get: p => bookIds.filter(id => id in p.book).length },
-  { id: 'allround', name: 'متعدد المواهب', desc: 'وصّل الموجة 10 بكل بطل', need: heroIds.length, get: p => heroIds.filter(h => (p.best.byHero[h] | 0) >= 10).length }
+  { id: 'allround', name: 'متعدد المواهب', desc: 'وصّل الموجة 10 بكل بطل', need: heroIds.length, get: p => heroIds.filter(h => (p.best.byHero[h] | 0) >= 10).length },
+  { id: 'daily7', name: 'مداوم', desc: 'العب تحدي اليوم 7 أيام ورا بعض', need: 7, get: p => p.daily.top }
 ];
 const titleNo = id => titles.findIndex(t => t.id === id) + 1;      /* اسم اللقب → رقمه بالرسائل */
 const titleName = n => { const t = titles[(n | 0) - 1]; return t ? t.name : ''; };
@@ -283,6 +284,7 @@ const str = {
   champ: '{kind}: {name}! اقتلوها وخذوا جائزتها', champSolo: '{kind}: {name}! اقتلها وخذ جائزتها', champDead: 'طاحت النخبة! خذ الجائزة',
   diffSet: 'الصعوبة: {name}', combo: 'تركيبة! {name}: {desc}',
   comboDone: 'تكمّل تركيبة «{name}»', comboPair: 'تتركب مع «{name}»', eventTook: 'تم',
+  daily: 'تحدي اليوم: نفس السرداب لكل اللاعبين. ورّنا كم توصل!', dailyBest: 'أحسن رقم لك اليوم!', streak: 'سلسلتك: {n} أيام ورا بعض',
   title: 'لقب جديد: «{name}»', titles: 'انفتحت لك {n} ألقاب جديدة', titleHint: 'اختر لقبك من «أبطال الأسبوع» ثم «أنت»',
   joinedT: '{name} «{title}» دخل معكم',
   specialReady: '{name} جاهزة', needGold: 'ذهبك ما يكفي', lobbyWait: 'ننتظر صاحب الغرفة يبدأ', best: 'رقم جديد!',

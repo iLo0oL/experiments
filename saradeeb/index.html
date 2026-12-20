@@ -485,6 +485,9 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .btn.df small{font:700 15px/1.25 var(--tx);color:var(--g)}
 .btn.df i{font:700 19px/1 var(--px);font-style:normal;color:var(--y);white-space:nowrap}
 .btn.df.d1 b{color:var(--gold)}.btn.df.d2 b{color:#ff7a6e}
+.btn.df.dd{background:var(--gold);color:var(--k)}.btn.df.dd small{color:#5a3a1e}.btn.df.dd i{color:var(--k)}
+#bSolo.new::after{content:'تحدي اليوم';position:absolute;top:-11px;inset-inline-end:-3px;background:var(--y);color:var(--k);font:800 15px/1 var(--px);padding:1px 5px 4px;pointer-events:none}
+#bdDiffs{display:flex}#bdDiffs button{flex:1 1 0;min-width:0}
 .btn.df[aria-pressed=true]{outline:3px solid var(--gold);outline-offset:-6px}
 #bDiff:disabled{opacity:1;background:var(--k);box-shadow:none;color:var(--g)}
 /* جوال قصير بالطول: الصعوبة والخروج بصف واحد عشان الغرفة تدخل بدون سحب */
@@ -519,6 +522,13 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
   #shPause>.panel{max-width:560px}
   .opts{grid-template-columns:1fr 1fr}
   .psb{grid-template-columns:1fr 1fr}
+}
+/* اختيار الصعوبة بالعرض: تحدي اليوم صف كامل، والصعوبات الثلاث جنب بعض (الاسم وتحته أحسن رقم) */
+@media (orientation:landscape) and (max-height:520px){
+  #shDiff>.panel{max-width:660px}.dfl{grid-template-columns:1fr 1fr 1fr}
+  .btn.df.dd{grid-column:1/-1}
+  .btn.df:not(.dd){grid-template-columns:1fr;justify-items:center;text-align:center;gap:3px;padding-inline:6px}
+  .btn.df:not(.dd) small{display:none}
 }
 /* أبطال الأسبوع بالعرض: العنوان يختفي والتبويبات أنحف عشان النافذة (بصف الأقسام) تدخل بدون سحب */
 @media (orientation:landscape) and (max-height:440px){

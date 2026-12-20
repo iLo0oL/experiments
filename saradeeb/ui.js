@@ -33,6 +33,8 @@ const T = {
   ready: 'جاهز', readyOn: 'جاهز ✓', sold: 'اشتريت',
   shopTitle: 'الدكان', free: 'ببلاش', evTake: 'اقبل', evDone: 'تم',
   diff: 'الصعوبة: ', dfBest: 'أحسن رقم: ', over: 'خلصت الجولة', stDiff: 'أعلى موجة · ',
+  daily: 'تحدي اليوم', dlDesc: 'نفس السرداب للكل', dlStreak: '{n} أيام ورا بعض', dlBest: 'رقمك اليوم: ', dlNew: 'جديد', today: 'اليوم',
+  bdEmptyD: 'محد لعب تحدي اليوم، كن الأول!', stStreak: 'أيام تحدي ورا بعض',
   tlOn: 'مختار', tlPick: 'اختر', bkNone: '؟؟؟', bkHint: 'ما قابلته للحين',
   stRuns: 'جولات لعبتها', stKills: 'وحوش قتلتها', stGold: 'ذهب جمعته', stNone: 'ما لعبت فيه', saved: 'نزّلنا الصورة عندك',
   shareRes: 'وصلت الموجة {n} في سراديب! تقدر تعدّيني؟'
@@ -214,6 +216,7 @@ function profile(p) {
   if ('stats' in p) pr.stats = p.stats;
   if ('diff' in p) pr.diff = diffIx(p.diff);
   if ('rejoin' in p) pr.rejoin = p.rejoin;
+  if ('daily' in p) pr.daily = p.daily || {};
   if ('book' in p) pr.book = p.book;
   if ('titles' in p) pr.titles = p.titles;
   if ('title' in p) pr.title = p.title;
@@ -228,6 +231,7 @@ function profile(p) {
     if (!c) { c = mk('span', 'num'); c.style.fontSize = '22px'; E.bRejoin.appendChild(c); }
     tx(c, rj.code == null ? '' : rj.code);
   }
+  cls(E.bSolo, 'new', !(pr.daily && num(pr.daily.tries) > 0));      /* علامة «تحدي اليوم» لين يلعبه */
   syncPickers(); syncOpts();
 }
 function commitName() {
@@ -310,14 +314,14 @@ function floorName(depth, name) {
 }
 function over(o) {
   o = o || {}; st.over = o;
-  { const di = diffIx(o.diff); tx(E.ovTitle, T.over + (di > 0 ? ' · ' + diffs()[di].name : '')); }
+  { const di = diffIx(o.diff); tx(E.ovTitle, o.daily ? T.daily : T.over + (di > 0 ? ' · ' + diffs()[di].name : '')); }
   tx(E.ovWave, num(o.wave)); tx(E.ovFloor, floorName(o.depth, o.floorName)); tx(E.ovKills, num(o.kills)); tx(E.ovGold, num(o.gold)); tx(E.ovTime, mmss(o.time));
   hid(E.ovNew, !o.isBest);
   const best = num(o.best && typeof o.best === 'object' ? o.best.wave : o.best);
   hid(E.ovBest, !best || o.isBest);
-  if (best) { E.ovBest.textContent = 'أحسن رقم لك: الموجة '; E.ovBest.appendChild(mk('b', 'num', best)); }
+  if (best) { E.ovBest.textContent = o.daily ? 'أحسن رقم لك اليوم: الموجة ' : 'أحسن رقم لك: الموجة '; E.ovBest.appendChild(mk('b', 'num', best)); }
   hid(E.ovRank, !o.rank);
-  if (o.rank) { E.ovRank.textContent = 'ترتيبك هالأسبوع: '; E.ovRank.appendChild(mk('b', 'num', '#' + o.rank)); }
+  if (o.rank) { E.ovRank.textContent = o.daily ? 'ترتيبك اليوم: ' : 'ترتيبك هالأسبوع: '; E.ovRank.appendChild(mk('b', 'num', '#' + o.rank)); }
   const mates = Array.isArray(o.mates) ? o.mates : [], ul = E.ovMates; ul.textContent = '';
   hid(ul, mates.length < 2);
   if (mates.length >= 2) {
@@ -356,7 +360,7 @@ function resultCard(o) {
     g.drawImage(hc, Math.round(W / 2 - hc.width * k / 2), 610, hc.width * k, hc.height * k);
   }
   text((st.prof.name || 'لاعب') + ' · ' + heroOf(hero).name, 930, '800 64px ' + tx2, '#ffffff');
-  text((diffIx(o.diff) > 0 ? diffs()[diffIx(o.diff)].name + '  ·  ' : '') + floorName(o.depth, o.floorName) + '  ·  ' + Math.round(num(o.kills)) + ' وحش  ·  ' + mmss(o.time), 1000, '700 44px ' + tx2, '#c0cbdc');
+  text((o.daily ? T.daily + '  ·  ' : diffIx(o.diff) > 0 ? diffs()[diffIx(o.diff)].name + '  ·  ' : '') + floorName(o.depth, o.floorName) + '  ·  ' + Math.round(num(o.kills)) + ' وحش  ·  ' + mmss(o.time), 1000, '700 44px ' + tx2, '#c0cbdc');
   g.direction = 'ltr'; text(location.host + location.pathname.replace(/\/(index\.html)?$/, ''), 1048, '700 30px ' + tx2, '#8b9bb4');
   return cv;
 }
@@ -384,6 +388,13 @@ function openDiff(mode) {
   st.dfMode = mode;
   const cur = diffIx(mode === 'lobby' ? (st.lobby && st.lobby.diff) : st.prof.diff);
   E.dfList.textContent = '';
+  if (mode !== 'lobby') {         /* تحدي اليوم: أول خيار لما تلعب لحالك */
+    const dl = st.prof.daily || {}, b = mk('button', 'btn df dd'); b.type = 'button';
+    b.appendChild(mk('b', '', T.daily)); b.appendChild(mk('small', '', num(dl.streak) > 1 ? T.dlStreak.replace('{n}', Math.round(num(dl.streak))) : T.dlDesc));
+    const t = mk('i', '', num(dl.best) ? T.dlBest : T.dlNew); if (num(dl.best)) t.appendChild(mk('span', 'num', Math.round(num(dl.best)))); b.appendChild(t);
+    b.addEventListener('click', () => { sfx('ui_click'); hid(E.shDiff, true); autoFull(); act('daily'); });
+    E.dfList.appendChild(b);
+  }
   diffs().forEach((d, i) => {
     const b = mk('button', 'btn df d' + i); b.type = 'button'; b.setAttribute('aria-pressed', i === cur ? 'true' : 'false');
     b.appendChild(mk('b', '', d.name)); b.appendChild(mk('small', '', d.desc || ''));
@@ -403,26 +414,29 @@ function buildBoardDiffs() {
     b.addEventListener('click', () => { sfx('ui_click'); st.bdDiff = i; openBoard(st.bdKind === 'team' ? 'team' : 'solo'); });
     E.bdDiffs.appendChild(b);
   });
+  { const b = mk('button', '', T.today); b.type = 'button'; b.setAttribute('role', 'tab');      /* قائمة تحدي اليوم (لحالك بس) */
+    b.addEventListener('click', () => { sfx('ui_click'); st.bdDiff = 'd'; openBoard('solo'); }); E.bdDiffs.appendChild(b); }
 }
 function syncBoardDiffs(show) {
   hid(E.bdDiffs, !show);
-  Array.from(E.bdDiffs.children).forEach((b, i) => b.setAttribute('aria-selected', i === st.bdDiff ? 'true' : 'false'));
+  const nd = diffs().length;
+  Array.from(E.bdDiffs.children).forEach((b, i) => { b.setAttribute('aria-selected', (i < nd ? i === st.bdDiff : st.bdDiff === 'd') ? 'true' : 'false'); if (i >= nd) hid(b, st.bdKind === 'team'); });
 }
 
 /* ------------------------------------------------------------------ أبطال الأسبوع */
 function board(b) {
   b = b || {};
   if (st.bdKind === 'me' && b.kind !== 'me') return;   /* رد السيرفر وصل بعد ما فتح تبويب «أنت» */
-  if (b.diff != null && diffIx(b.diff) !== st.bdDiff) return;   /* رد صعوبة ثانية */
-  syncBoardDiffs(true);
+  if (b.diff != null && (b.diff === 'd' ? 'd' : diffIx(b.diff)) !== st.bdDiff) return;   /* رد صعوبة ثانية */
   if (b.kind === 'solo' || b.kind === 'team') st.bdKind = b.kind;
+  syncBoardDiffs(true);
   E.tabSolo.setAttribute('aria-selected', st.bdKind === 'solo' ? 'true' : 'false');
   E.tabTeam.setAttribute('aria-selected', st.bdKind === 'team' ? 'true' : 'false');
   E.tabMe.setAttribute('aria-selected', 'false'); cls(E.bdRows, 'plain', false); cls(E.bdRows, 'st', false); hid(E.bdMe, true);
   const rows = Array.isArray(b.rows) ? b.rows : [], state = b.state || (rows.length ? 'ok' : 'loading');
   const ok = state === 'ok' && rows.length > 0;
   hid(E.bdRows, !ok); hid(E.bdState, ok);
-  tx(E.bdState, state === 'loading' ? T.bdLoad : state === 'error' ? T.bdErr : T.bdEmpty);
+  tx(E.bdState, state === 'loading' ? T.bdLoad : state === 'error' ? T.bdErr : st.bdDiff === 'd' ? T.bdEmptyD : T.bdEmpty);
   E.bdRows.textContent = '';
   if (ok) for (const r of rows) {
     if (!r) continue;
@@ -446,6 +460,7 @@ function myStats() {
     if (w) { li.lastChild.textContent = T.wave + ' '; li.lastChild.appendChild(mk('span', 'num', w)); } else li.classList.add('none');
   }
   diffs().forEach((d, i) => { const w = i ? bestBy(i) : 0; if (w) { const li = row(T.stDiff + d.name, T.wave + ' ', false); li.lastChild.appendChild(mk('span', 'num', w)); } });
+  { const dl = p.daily || {}; if (num(dl.streak) > 0) row(T.stStreak, Math.round(num(dl.streak)), true); }
   row(T.stRuns, Math.round(num(s.runs)), true); row(T.stKills, Math.round(num(s.kills)), true); row(T.stGold, Math.round(num(s.gold)), true);
 }
 /* ألقابك: المفتوح تضغطه تختاره (وضغطة ثانية تشيله)، والمقفول يبيّن كم باقي لك */
@@ -481,6 +496,7 @@ function myBook() {
 function openBoard(kind) {
   if (kind === 'me') { hid(E.shBoard, false); myStats(); return; }
   st.bdKind = kind === 'team' ? 'team' : 'solo';
+  if (st.bdKind === 'team' && st.bdDiff === 'd') st.bdDiff = 0;
   board({ kind: st.bdKind, rows: [], state: 'loading' }); hid(E.shBoard, false); act('board', { kind: st.bdKind, diff: st.bdDiff });
 }
 
