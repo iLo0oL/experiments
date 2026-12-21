@@ -23,8 +23,11 @@ const HERO_FB = {
 };
 const EMOTE_FB = ['تعال!', 'شكراً', 'يلا', 'انتبه'];
 const RARITY = { common: 'عادي', rare: 'نادر', epic: 'أسطوري' };
-const OPTS = [['sfx', 'الأصوات'], ['music', 'الموسيقى'], ['shake', 'اهتزاز الشاشة'], ['vibe', 'اهتزاز الجوال'], ['autoAim', 'تصويب تلقائي'], ['autoFire', 'ضرب تلقائي'], ['stickFix', 'دائرة التحريك بالزاوية'], ['full', 'ملء الشاشة']];
+const OPTS = [['sfx', 'الأصوات'], ['shake', 'اهتزاز الشاشة'], ['vibe', 'اهتزاز الجوال'], ['autoAim', 'تصويب تلقائي'], ['autoFire', 'ضرب تلقائي'], ['stickFix', 'دائرة التحريك بالزاوية'], ['full', 'ملء الشاشة']];
 const T = {
+  skins: 'الأشكال', gearSkins: 'أشكال {name}', gearHero: 'بطل مقفول', ptsYou: 'نقاطك', skBase: 'الأصلي', skOn: 'لابسه', skHave: 'عندك',
+  gearOpen: 'افتح {name}', gearShort: 'ناقصك {n}', gearHint: 'كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.', locked: 'مقفول',
+  ovPts: 'نقاط الجولة:', ovPtsAll: 'معك', stPts: 'نقاطك',
   badCode: 'اكتب رقم الغرفة، خمس أرقام', poor: 'ذهبك ما يكفي', copied: 'نسخنا الرقم', copyFail: 'ما قدرنا ننسخ، اكتبه بيدك',
   slotWait: 'ننتظر لاعب…', you: 'أنت', lag: 'الاتصال بطيء شوي', recon: 'النت ضعيف، نحاول نرجّعك…',
   down: 'طاح', gone: 'انقطع', afk: 'غايب', dnCoop: 'خلّ أحد يوقف جنبك يقوّمك', dnRev: 'ربعك يقوّمك، اصبر…', dnSolo: 'لحظة…',
@@ -43,6 +46,11 @@ const data = () => SRD.Data || {};
 const heroIds = () => { const d = data(); return d.heroIds && d.heroIds.length ? d.heroIds : Object.keys(HERO_FB); };
 const heroOf = id => { const d = data(); return (d.heroes && d.heroes[id]) || HERO_FB[id] || HERO_FB.knight; };
 const heroId = id => (heroIds().indexOf(id) >= 0 ? id : heroIds()[0]);
+/* التقدم الدائم: البطل المقفول (lock = سعره) والأشكال (0 = الأصلي) */
+const heroLocked = id => !!(heroOf(id).lock && !(st.prof.own || {})['h:' + id]);
+const skinsOf = id => { const d = data(); return (d.skins && d.skins[id]) || []; };
+const skinHas = (id, n) => n === 0 || !!(skinsOf(id)[n - 1] && (st.prof.own || {})['s:' + id + ':' + n]);
+const skinNow = id => { const n = num((st.prof.skin || {})[id]) | 0; return n > 0 && skinHas(id, n) ? n : 0; };
 const say = (k, fb) => { const d = data(); return (d.str && d.str[k]) || fb; };
 
 /* ------------------------------------------------------------------ الحالة */
@@ -108,14 +116,15 @@ function mkIcon(name, fb, box) { const cv = mk('canvas', 'ic'); icon(cv, name, f
 
 /* شخصيات الأبطال: كل كانفس يحمل _h = {hero, slot, walk, down} ويتحرك مع النبضة */
 const OUT = { outline: '#181425' };
-function heroCv(cv, hero, slot, walk, down) {
+function heroCv(cv, hero, slot, walk, down, skin) {
   cv = cv || mk('canvas');
-  cv._h = { hero: heroId(hero), slot: num(slot) & 3, walk: !!walk, down: !!down };
+  cv._h = { hero: heroId(hero), slot: num(slot) & 3, walk: !!walk, down: !!down, skin: num(skin) | 0 };
   drawHero(cv); return cv;
 }
 function drawHero(cv) {
   const h = cv._h; if (!h) return;
-  const name = h.hero + (h.down ? '_down' : h.walk ? '_walk' : '_idle');
+  const a = artReady(), pose = h.down ? '_down' : h.walk ? '_walk' : '_idle';
+  const name = h.skin > 0 && a && a.has(h.hero + '_s' + h.skin + pose) ? h.hero + '_s' + h.skin + pose : h.hero + pose;
   const f = h.down ? 0 : h.walk ? st.tick : st.tick >> 2;
   if (!spr(cv, name, f, { slot: h.slot, outline: OUT.outline }, true)) return;
   const b = cv.parentElement;
@@ -170,16 +179,7 @@ function buildPicker(box, mini) {
     b.type = 'button'; b.dataset.hero = id; b.dataset.snd = 'none'; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', h.name);
     const sb = mk('span', 'sb'); sb.appendChild(heroCv(null, id, 0, false)); b.appendChild(sb);
     b.appendChild(mk('span', 'hn', h.name));
-    if (!mini) {
-      const hb = mk('span', 'hb');
-      for (const [c, k, label] of BARS) {
-        const row = mk('span', c); row.appendChild(mk('b', '', label));
-        const v = num(h.bars && h.bars[k], 3);
-        for (let i = 1; i <= 5; i++) row.appendChild(mk('i', i <= v ? 'on' : ''));
-        hb.appendChild(row);
-      }
-      b.appendChild(hb);
-    }
+    if (h.lock) { const lk = mk('span', 'lk'); lk.appendChild(mkIcon('ic_pts', 'ui_gem', 16)); lk.appendChild(mk('b', 'num', Math.round(num(h.lock)))); b.appendChild(lk); }
     box.appendChild(b);
   }
 }
@@ -188,21 +188,85 @@ function setSlot(v) { if (v != null && isFinite(v)) st.slot = v & 3; }
 function syncPickers() {
   const cur = heroId(st.prof.hero), slot = st.screen === 'menu' ? 0 : mySlot();
   for (const box of [E.pickMenu, E.pickLobby, E.pickOver]) for (const b of box.children) {
-    const on = b.dataset.hero === cur;
+    const id = b.dataset.hero, on = id === cur, lock = heroLocked(id), sk = lock ? 0 : skinNow(id);
     b.setAttribute('aria-checked', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1;
+    cls(b, 'lock', lock); b.setAttribute('aria-label', heroOf(id).name + (lock ? ' (' + T.locked + ')' : ''));
     const cv = b.querySelector('canvas'), h = cv && cv._h;
-    if (h && (h.walk !== on || h.slot !== slot)) { h.walk = on; h.slot = slot; drawHero(cv); }
+    if (h && (h.walk !== on || h.slot !== slot || h.skin !== sk)) { h.walk = on; h.slot = slot; h.skin = sk; drawHero(cv); }
   }
   const h = heroOf(cur), p = E.heroInfo; p.textContent = '';
+  if (skinsOf(cur).length) { const c = mk('button', 'hsk', T.skins); c.type = 'button'; c.dataset.snd = 'none'; p.appendChild(c); }
   p.appendChild(mk('b', '', h.name)); p.appendChild(doc.createTextNode(' ' + (h.blurb || '')));
   if (h.sp && h.sp.name) p.appendChild(mk('small', '', 'قدرته «' + h.sp.name + '»' + (h.sp.desc ? ': ' + h.sp.desc : '')));
-  if (E.cnSpr._h) { E.cnSpr._h.hero = cur; drawHero(E.cnSpr); }
+  { const hb = mk('span', 'hb');        /* أشرطة البطل المختار (كانت داخل كل كرت، ومع خمس أبطال ما عاد لها مكان) */
+    for (const [c, k, label] of BARS) {
+      const row = mk('span', c); row.appendChild(mk('b', '', label));
+      const v = num(h.bars && h.bars[k], 3);
+      for (let i = 1; i <= 5; i++) row.appendChild(mk('i', i <= v ? 'on' : ''));
+      hb.appendChild(row);
+    }
+    p.appendChild(hb); }
+  if (E.cnSpr._h) { E.cnSpr._h.hero = cur; E.cnSpr._h.skin = skinNow(cur); drawHero(E.cnSpr); }
   if (!st.hud.spName) tx(E.spName, h.sp && h.sp.name);
 }
 function pickHero(id) {
   id = heroId(id);
-  if (id === heroId(st.prof.hero)) { sfx('ui_click'); return; }
+  if (heroLocked(id)) { sfx('ui_click'); openGear('hero', id); return; }
+  if (id === heroId(st.prof.hero)) { sfx('ui_click'); if (st.screen === 'menu' && skinsOf(id).length) openGear('skins', id); return; }
   st.prof.hero = id; sfx('ui_click'); syncPickers(); act('hero', { id });
+}
+
+/* ------------------------------------------------------------------ فتح بطل أو شكل بالنقاط
+   st.gear = {mode: 'hero'|'skins', hero, view}. كرت الشكل اللي عندك ينلبس بضغطة، واللي ما عندك يطلع له زر الفتح تحت */
+function openGear(mode, hero) { st.gear = { mode, hero, view: mode === 'skins' ? skinNow(hero) : 0 }; renderGear(); hid(E.shGear, false); }
+function renderGear() {
+  const gr = st.gear; if (!gr) return;
+  if (gr.mode === 'hero' && !heroLocked(gr.hero)) { hid(E.shGear, true); return; }
+  const h = heroOf(gr.hero), pts = Math.round(num(st.prof.pts)), list = E.grList;
+  tx(E.grTitle, gr.mode === 'hero' ? T.gearHero : T.gearSkins.replace('{name}', h.name));
+  E.grPts.textContent = T.ptsYou + ' '; E.grPts.appendChild(mkIcon('ic_pts', 'ui_gem', 20)); E.grPts.appendChild(mk('b', 'num', pts));
+  list.textContent = ''; cls(list, 'one', gr.mode === 'hero');
+  let cost = 0, label = '';
+  if (gr.mode === 'hero') {
+    const box = mk('div', 'ghero'), sb = mk('span', 'sb'); sb.appendChild(heroCv(null, gr.hero, 0, true)); box.appendChild(sb);
+    const gi = mk('span', 'gi'); gi.appendChild(mk('b', '', h.name)); gi.appendChild(mk('span', '', h.blurb || ''));
+    if (h.sp && h.sp.name) gi.appendChild(mk('small', '', 'قدرته «' + h.sp.name + '»' + (h.sp.desc ? ': ' + h.sp.desc : '')));
+    box.appendChild(gi); list.appendChild(box);
+    cost = Math.round(num(h.lock)); label = T.gearOpen.replace('{name}', h.name);
+  } else {
+    const cur = skinNow(gr.hero), sks = skinsOf(gr.hero);
+    for (let n = 0; n <= sks.length; n++) {
+      const sk = n ? sks[n - 1] : null, has = skinHas(gr.hero, n);
+      const b = mk('button', 'gcard' + (n === cur ? ' sel' : '') + (n === gr.view ? ' view' : '')); b.type = 'button'; b.dataset.n = n; b.dataset.snd = 'none';
+      const sb = mk('span', 'sb'); sb.appendChild(heroCv(null, gr.hero, 0, n === gr.view, false, n)); b.appendChild(sb);
+      b.appendChild(mk('span', 'hn', sk ? sk.name : T.skBase));
+      const gs = mk('span', 'gs');
+      if (n === cur) gs.textContent = T.skOn; else if (has) gs.textContent = T.skHave;
+      else { gs.classList.add('pr'); gs.appendChild(mkIcon('ic_pts', 'ui_gem', 16)); gs.appendChild(mk('b', 'num', Math.round(num(sk.cost)))); }
+      b.appendChild(gs); list.appendChild(b);
+    }
+    if (gr.view > 0 && sks[gr.view - 1] && !skinHas(gr.hero, gr.view)) { cost = Math.round(num(sks[gr.view - 1].cost)); label = T.gearOpen.replace('{name}', '«' + sks[gr.view - 1].name + '»'); }
+  }
+  const buy = E.bGearBuy, short = cost - pts;
+  hid(buy, !cost);
+  if (cost) {
+    cls(buy, 'off', short > 0); buy.setAttribute('aria-disabled', short > 0 ? 'true' : 'false');
+    buy.textContent = (short > 0 ? T.gearShort.replace('{n}', short) : label) + ' ';
+    if (short <= 0) buy.appendChild(mk('b', 'num', cost));
+    buy.appendChild(mkIcon('ic_pts', 'ui_gem', 20));
+  }
+  tx(E.grHint, T.gearHint);
+}
+function gearPick(n) {
+  const gr = st.gear; if (!gr || gr.mode !== 'skins') return;
+  sfx('ui_click'); gr.view = n;
+  if (skinHas(gr.hero, n) && skinNow(gr.hero) !== n) { st.prof.skin = Object.assign({}, st.prof.skin, { [gr.hero]: n }); act('skin', { hero: gr.hero, n }); }
+  renderGear(); syncPickers();
+}
+function gearBuy() {
+  const gr = st.gear; if (!gr) return;
+  if (E.bGearBuy.classList.contains('off')) { sfx('ui_error'); return; }
+  act('unlock', gr.mode === 'hero' ? { hero: gr.hero } : { hero: gr.hero, skin: gr.view });
 }
 
 /* ------------------------------------------------------------------ الملف الشخصي والقائمة */
@@ -220,6 +284,10 @@ function profile(p) {
   if ('book' in p) pr.book = p.book;
   if ('titles' in p) pr.titles = p.titles;
   if ('title' in p) pr.title = p.title;
+  if ('pts' in p) pr.pts = num(p.pts);
+  if ('own' in p) pr.own = p.own || {};
+  if ('skin' in p) pr.skin = p.skin || {};
+  if (E.shGear && !E.shGear.hidden) renderGear();
   if (E.shBoard && !E.shBoard.hidden && st.bdKind === 'me') myStats();
   if (doc.activeElement !== E.inName && E.inName.value !== pr.name) E.inName.value = pr.name;
   const bw = pr.best && num(pr.best.wave);
@@ -259,7 +327,7 @@ function screen(name) {
   hid(E.pad, !g); hid(E.hud, !g); hid(E.spBtn, !g);
   if (name !== prev) {
     releaseAll(); closeEmote();
-    for (const id of ['shHow', 'shBoard', 'shConfirm', 'shPause', 'shDiff']) hid(E[id], true);
+    for (const id of ['shHow', 'shBoard', 'shConfirm', 'shPause', 'shDiff', 'shGear']) hid(E[id], true);
     st.pauseOpen = false;
     const a = doc.activeElement; if (a && a !== doc.body && a.blur) a.blur();
     if (name === 'menu' || name === 'over' || name === 'lobby') { const s = E[SCREENS[name]]; if (s) s.scrollTop = 0; }
@@ -281,7 +349,7 @@ function lobby(l) {
   st.coop = true;
   tx(E.lbCode, l.code == null || l.code === '' ? '-----' : l.code);
   let sig = me + '|' + (l.isHost ? 1 : 0);
-  for (const r of roster) sig += '|' + [r.slot, r.name, r.hero, r.conn === false ? 0 : 1, r.host ? 1 : 0, num(r.tt)].join(',');
+  for (const r of roster) sig += '|' + [r.slot, r.name, r.hero, r.conn === false ? 0 : 1, r.host ? 1 : 0, num(r.tt), num(r.sk)].join(',');
   if (E.lbSlots._sig !== sig) {
     E.lbSlots._sig = sig; E.lbSlots.textContent = '';
     const hostSlot = l.hostSlot != null ? l.hostSlot : (roster.find(r => r && r.host) || {}).slot;
@@ -289,7 +357,7 @@ function lobby(l) {
       const r = roster.find(x => x && num(x.slot, -1) === s), li = mk('li', 'slot s' + s);
       if (!r) { li.classList.add('empty'); li.appendChild(mk('span', 'sn', T.slotWait)); E.lbSlots.appendChild(li); continue; }
       if (r.conn === false) li.classList.add('off');
-      const sb = mk('span', 'sb'); sb.appendChild(heroCv(null, r.hero, s, s === me)); li.appendChild(sb);
+      const sb = mk('span', 'sb'); sb.appendChild(heroCv(null, r.hero, s, s === me, false, r.sk)); li.appendChild(sb);
       const si = mk('span', 'si'); si.appendChild(mk('span', 'sn', r.name || 'لاعب')); const tn = r.conn !== false && data().titleName ? data().titleName(r.tt) : '';      /* اللي له لقب: لقبه بدل اسم البطل (البطل باين من صورته) */
       const sm = mk('small', tn ? 'tt' : '', r.conn === false ? T.gone : tn || heroOf(heroId(r.hero)).name);
       si.appendChild(sm); li.appendChild(si);
@@ -322,6 +390,8 @@ function over(o) {
   if (best) { E.ovBest.textContent = o.daily ? 'أحسن رقم لك اليوم: الموجة ' : 'أحسن رقم لك: الموجة '; E.ovBest.appendChild(mk('b', 'num', best)); }
   hid(E.ovRank, !o.rank);
   if (o.rank) { E.ovRank.textContent = o.daily ? 'ترتيبك اليوم: ' : 'ترتيبك هالأسبوع: '; E.ovRank.appendChild(mk('b', 'num', '#' + o.rank)); }
+  { const pts = Math.round(num(o.pts)); hid(E.ovPts, !(pts > 0));
+    if (pts > 0) { E.ovPts.textContent = T.ovPts + ' '; E.ovPts.appendChild(mk('b', 'num', '+' + pts)); E.ovPts.appendChild(doc.createTextNode(' · ' + T.ovPtsAll + ' ')); E.ovPts.appendChild(mk('b', 'num', Math.round(num(o.ptsAll)))); } }
   const mates = Array.isArray(o.mates) ? o.mates : [], ul = E.ovMates; ul.textContent = '';
   hid(ul, mates.length < 2);
   if (mates.length >= 2) {
@@ -354,7 +424,7 @@ function resultCard(o) {
   text('سراديب', 200, '900 190px ' + px, '#feae34', '#b86f50');
   text('وصلت الموجة', 300, '700 56px ' + tx2, '#c0cbdc');
   text(String(Math.round(num(o.wave))), 560, '900 300px ' + px, '#fee761', '#f77622');
-  const hero = heroId(st.prof.hero), hc = heroCv(null, hero, mySlot(), false);
+  const hero = heroId(st.prof.hero), hc = heroCv(null, hero, mySlot(), false, false, skinNow(hero));
   if (hc.width && hc.height) {
     const k = Math.floor(250 / hc.height) || 1; g.imageSmoothingEnabled = false;
     g.drawImage(hc, Math.round(W / 2 - hc.width * k / 2), 610, hc.width * k, hc.height * k);
@@ -456,12 +526,12 @@ function myStats() {
   if (view !== 'stats') { (view === 'titles' ? myTitles : myBook)(); E.bdRows.scrollTop = keep; return; }
   const row = (label, val, isNum) => { const li = mk('li'); li.appendChild(mk('span', '', label)); li.appendChild(mk('b', isNum ? 'num' : '', val)); E.bdRows.appendChild(li); return li; };
   for (const id of heroIds()) {
-    const w = Math.round(num(by[id])), li = row(heroOf(id).name, w ? '' : T.stNone, false);
+    const w = Math.round(num(by[id])), li = row(heroOf(id).name, w ? '' : heroLocked(id) ? T.locked : T.stNone, false);
     if (w) { li.lastChild.textContent = T.wave + ' '; li.lastChild.appendChild(mk('span', 'num', w)); } else li.classList.add('none');
   }
   diffs().forEach((d, i) => { const w = i ? bestBy(i) : 0; if (w) { const li = row(T.stDiff + d.name, T.wave + ' ', false); li.lastChild.appendChild(mk('span', 'num', w)); } });
   { const dl = p.daily || {}; if (num(dl.streak) > 0) row(T.stStreak, Math.round(num(dl.streak)), true); }
-  row(T.stRuns, Math.round(num(s.runs)), true); row(T.stKills, Math.round(num(s.kills)), true); row(T.stGold, Math.round(num(s.gold)), true);
+  row(T.stRuns, Math.round(num(s.runs)), true); row(T.stKills, Math.round(num(s.kills)), true); row(T.stGold, Math.round(num(s.gold)), true); row(T.stPts, Math.round(num(p.pts)), true);
 }
 /* ألقابك: المفتوح تضغطه تختاره (وضغطة ثانية تشيله)، والمقفول يبيّن كم باقي لك */
 function myTitles() {
@@ -556,6 +626,7 @@ function closeEmote() { if (E.emoteMenu && !E.emoteMenu.hidden) { hid(E.emoteMen
 function sendEmote(i) { closeEmote(); act('emote', { i }); }
 function onEsc() {
   if (!E.shConfirm.hidden) { hid(E.shConfirm, true); sfx('ui_back'); return; }
+  if (!E.shGear.hidden) { hid(E.shGear, true); sfx('ui_back'); return; }
   if (!E.shDiff.hidden) { hid(E.shDiff, true); sfx('ui_back'); return; }
   if (!E.shHow.hidden || !E.shBoard.hidden) { hid(E.shHow, true); hid(E.shBoard, true); sfx('ui_back'); return; }
   if (!E.shPause.hidden) { sfx('ui_back'); if (st.pauseOpen) askResume(); else sheetPause('settings', false); return; }
@@ -976,6 +1047,9 @@ function setup() {
   const pickTitle = e => { const li = e.target.closest('li.tl.open'); if (li && (e.type === 'click' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act('title', { id: li.dataset.id }); } };
   E.bdRows.addEventListener('click', pickTitle); E.bdRows.addEventListener('keydown', pickTitle);
   for (const box of [E.pickMenu, E.pickLobby, E.pickOver]) box.addEventListener('click', e => { const b = e.target.closest('.hcard'); if (b) pickHero(b.dataset.hero); });
+  E.heroInfo.addEventListener('click', e => { if (e.target.closest('.hsk')) { sfx('ui_click'); openGear('skins', heroId(st.prof.hero)); } });
+  E.grList.addEventListener('click', e => { const b = e.target.closest('.gcard'); if (b) gearPick(+b.dataset.n | 0); });
+  on('bGearBuy', gearBuy); on('bGearClose', () => hid(E.shGear, true));
   /* الاتصال والغرفة والنهاية */
   on('bCancel', () => act('leave')); on('bStart', () => { autoFull(); act('start'); }); on('bDiff', () => openDiff('lobby')); on('bDiffClose', () => hid(E.shDiff, true)); on('bLobLeave', () => act('leave'));
   on('bCopy', copyCode); on('bShare', () => act('share'));
@@ -996,7 +1070,7 @@ function setup() {
   on('bReroll', () => clickPrice(E.bReroll, num(st.shop.rerollPrice, 10), 'reroll', 'reroll'));
   on('bReady', () => act('ready', { on: !st.shop.ready }));
   on('bEvent', () => { const e = st.shop && st.shop.event; if (e && e.ask && !e.done) act('event'); });
-  for (const id of ['shPause', 'shHow', 'shBoard', 'shConfirm', 'shDiff']) E[id].addEventListener('click', e => { if (e.target === E[id]) onEsc(); });
+  for (const id of ['shPause', 'shHow', 'shBoard', 'shConfirm', 'shDiff', 'shGear']) E[id].addEventListener('click', e => { if (e.target === E[id]) onEsc(); });
   /* صوت الأزرار */
   E.ui.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('button'); if (!b) return;

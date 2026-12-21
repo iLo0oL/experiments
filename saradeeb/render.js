@@ -345,8 +345,16 @@ function drawMonster(g, a, tr) {
   } else if (s) drawB(g, name, frame, x, a.yy + r - lift, o); else Art.draw(g, name, 0, x, a.yy + r, o);
   a.h = Math.round((s ? s.h : 16) * big) + lift;
 }
+/* اسم رسمة الشكل (knight_s1 ...) مع رجوع للأصلي إذا الشكل مو موجود */
+const skinNames = new Map();
+function skinBase(base, n) {
+  if (!n) return base;
+  const k = base + n; let v = skinNames.get(k);
+  if (v === undefined) { v = info(base + '_s' + n + '_idle') ? base + '_s' + n : base; skinNames.set(k, v); }
+  return v;
+}
 function drawHero(g, a) {
-  const h = a.o, d = Data.heroes && Data.heroes[h.hero], base = (d && d.sprite) || h.hero || 'knight';
+  const h = a.o, d = Data.heroes && Data.heroes[h.hero], base = skinBase((d && d.sprite) || h.hero || 'knight', h.skin | 0);
   const an = h.down ? 'down' : (h.anim || 'idle'), t = num(h.animT, 0), x = a.x, y = a.yy;
   let name = nm(base, an), s = info(name);
   if (!s) { name = nm(base, 'idle'); s = info(name); }
@@ -511,7 +519,15 @@ function fx(list) {
         } else { sprFx('fx_puff', x, y - 3, 0.3, 0, 1); burst(x, y - 3, 5, '#c0cbdc', 55, 0.35, 140, 1); }
         break;
       case 'swing': { const a = num(f.aim, 0); sprFx('fx_slash', x + Math.cos(a) * 15, y + Math.sin(a) * 15, 0.15, a, 1); break; }
-      case 'special': ringFx(x, y, 4, 24, f.slot === mySlot ? 1 : 2, 0.3); burst(x, y, 8, SLOTC[f.slot & 3][0], 80, 0.4, 0, 1); break;
+      case 'special':
+        if (f.hero === 'brave') {                 /* الدوّامة: حلقة بحجم الضربة وقوس يلف */
+          const R = num(Data.heroes && Data.heroes.brave && Data.heroes.brave.sp.r, 46);
+          ringFx(x, y, 8, R, f.slot === mySlot ? 1 : 2, 0.28); ringFx(x, y, 4, R * 0.6, 5, 0.22);
+          for (let k = 0; k < 4; k++) sprFx('fx_slash', x + Math.cos(k * 1.571) * 20, y + Math.sin(k * 1.571) * 20, 0.2, k * 1.571 + 1.2, 1);
+          burst(x, y, 12, SLOTC[f.slot & 3][0], 110, 0.4, 0, 1); if (f.slot === mySlot) addShake(1.6);
+          break;
+        }
+        ringFx(x, y, 4, 24, f.slot === mySlot ? 1 : 2, 0.3); burst(x, y, 8, SLOTC[f.slot & 3][0], 80, 0.4, 0, 1); break;
       case 'hurt':
         burst(x, y - 4, 5, '#ff4d5a', 70, 0.35, 160, 1);
         if (f.slot === mySlot) { numFx(f.dmg, x, y - 16, 2, 1); addShake(clamp(1.5 + num(f.dmg, 0) / 12, 1.5, 4)); hurtA = 0.32; }

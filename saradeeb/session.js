@@ -8,7 +8,7 @@ const V = 'srd1';
 
 function create(o) {
 const bus = o.bus, now = o.now, wall = o.wall, rand = o.rand || Math.random, ver = o.ver || '', clock = o.clock || (() => 0);
-const me = { pid: o.me.pid, name: o.me.name || '', hero: o.me.hero || 'knight', tt: o.me.tt | 0 };   /* tt = رقم اللقب (0 = بدون) */
+const me = { pid: o.me.pid, name: o.me.name || '', hero: o.me.hero || 'knight', tt: o.me.tt | 0, sk: o.me.sk | 0 };   /* tt = رقم اللقب (0 = بدون) */
 const sess = {
   state: 'idle', visit: 0, code: '', pub: false, slot: -1, hostSlot: -1, isHost: false, epoch: 0, roster: [],
   onstate: null, onroster: null, onhost: null, onmsg: null
@@ -36,7 +36,7 @@ function resetRoom() {
   clk.samples = []; clk.have = false; clk.step = true;
 }
 function publicRoster() {
-  sess.roster = members.map(m => ({ slot: m.slot, cid: m.cid, pid: m.pid, name: m.name, hero: m.hero, tt: m.tt | 0, conn: m.conn })).sort((a, b) => a.slot - b.slot);
+  sess.roster = members.map(m => ({ slot: m.slot, cid: m.cid, pid: m.pid, name: m.name, hero: m.hero, tt: m.tt | 0, sk: m.sk | 0, conn: m.conn })).sort((a, b) => a.slot - b.slot);
   return sess.roster;
 }
 const member = slot => members.find(m => m.slot === slot);
@@ -81,7 +81,7 @@ function reconnectTick(t) {
     if (m) m.cid = cid;
     for (const q of members) q.seen = tt;
     setState('in');
-    env('m', { name: me.name, hero: me.hero, tt: me.tt, cid, pid: me.pid });
+    env('m', { name: me.name, hero: me.hero, tt: me.tt, sk: me.sk, cid, pid: me.pid });
     if (sess.isHost) { adDirty = true; publicRoster(); }
   }, () => { reAt = now() + Math.min(5, 0.5 * Math.pow(2, reTries++)); });
 }
@@ -128,7 +128,7 @@ function enterRoom(w) {
   sess.slot = w.slot; sess.epoch = w.epoch; sess.hostSlot = w.host; sess.isHost = false; sess.pub = !!w.pub;
   maxEpoch = Math.max(maxEpoch, w.epoch);
   const t = now();
-  members = (w.roster || []).map(r => ({ slot: r.slot, cid: r.cid, pid: r.pid, name: r.name, hero: r.hero, tt: r.tt | 0, conn: r.conn !== false, seen: t, discAt: 0 }));
+  members = (w.roster || []).map(r => ({ slot: r.slot, cid: r.cid, pid: r.pid, name: r.name, hero: r.hero, tt: r.tt | 0, sk: r.sk | 0, conn: r.conn !== false, seen: t, discAt: 0 }));
   needJ = false; electAt = 0; lastHostD = t; watching = false;
   clk.samples = []; clk.have = false; clk.step = true;
   publicRoster(); subRoom(true);
@@ -142,7 +142,7 @@ function createRoom(pub) {
   const t = now();
   sess.code = String((brokerIndex | 0) + 1) + String(Math.floor(rand() * 10000)).padStart(4, '0');
   sess.pub = !!pub; sess.slot = 0; sess.epoch = 1; maxEpoch = 1; sess.hostSlot = 0; sess.isHost = true;
-  members = [{ slot: 0, cid, pid: me.pid, name: me.name, hero: me.hero, tt: me.tt, conn: true, seen: t, discAt: 0 }];
+  members = [{ slot: 0, cid, pid: me.pid, name: me.name, hero: me.hero, tt: me.tt, sk: me.sk, conn: true, seen: t, discAt: 0 }];
   electAt = 0; needJ = false; hostHold = 0; lastR = -1e9; adDirty = !!pub; watching = !!pub && mode === 'quick';
   publicRoster(); subRoom(true);
   sess.visit++;
@@ -152,7 +152,7 @@ function createRoom(pub) {
 }
 function sendJ() {
   lastJ = now();
-  bus.pub(V + '/R/' + joinCode + '/j', JSON.stringify({ cid, pid: me.pid, name: me.name, hero: me.hero, tt: me.tt, v: ver, prev: prevCid }));
+  bus.pub(V + '/R/' + joinCode + '/j', JSON.stringify({ cid, pid: me.pid, name: me.name, hero: me.hero, tt: me.tt, sk: me.sk, v: ver, prev: prevCid }));
 }
 function tryJoin(code, secs, cand) {
   joinCode = String(code); joinUntil = now() + secs; quickCand = !!cand; lastJ = -1e9;
@@ -205,7 +205,7 @@ function onJoinReq(d) {
       members.push(m);
     }
   }
-  m.name = String(d.name || '').slice(0, 14); m.hero = d.hero || m.hero; m.tt = d.tt | 0; m.conn = true; m.seen = t; m.discAt = 0; m.byeAt = 0; m.left = false; m.joinT = t;
+  m.name = String(d.name || '').slice(0, 14); m.hero = d.hero || m.hero; m.tt = d.tt | 0; m.sk = d.sk | 0; m.conn = true; m.seen = t; m.discAt = 0; m.byeAt = 0; m.left = false; m.joinT = t;
   rosterChanged();
   reply({ ok: 1, slot: m.slot, roster: sess.roster, epoch: sess.epoch, host: sess.slot, pub: sess.pub ? 1 : 0 });
   pubRoster();
@@ -329,14 +329,14 @@ bus.onmsg = (topic, msg, retained) => {
     if (hostCh) { clk.samples = []; clk.step = true; lastHostD = t; }
     clockSample(stamp);
     const js = JSON.stringify(sess.roster);
-    members = data.roster.map(r => ({ slot: r.slot, cid: r.cid, pid: r.pid, name: r.name, hero: r.hero, tt: r.tt | 0, conn: r.conn !== false, seen: t, discAt: 0 }));
+    members = data.roster.map(r => ({ slot: r.slot, cid: r.cid, pid: r.pid, name: r.name, hero: r.hero, tt: r.tt | 0, sk: r.sk | 0, conn: r.conn !== false, seen: t, discAt: 0 }));
     sess.pub = !!data.pub;
     publicRoster(); subX();
     if (JSON.stringify(sess.roster) !== js) fire('onroster', sess.roster);
     if (prev !== from || wasHost) fire('onhost', { slot: from, me: false, prev });
     const mine = member(sess.slot);
     if (!mine || mine.pid !== me.pid) needJ = true;
-    else if (mine.cid !== cid && t - lastM > 1) { lastM = t; env('m', { name: me.name, hero: me.hero, tt: me.tt, cid, pid: me.pid }); }
+    else if (mine.cid !== cid && t - lastM > 1) { lastM = t; env('m', { name: me.name, hero: me.hero, tt: me.tt, sk: me.sk, cid, pid: me.pid }); }
     else needJ = false;
     return;
   }
@@ -353,6 +353,7 @@ bus.onmsg = (topic, msg, retained) => {
     if (data.name !== undefined && data.name !== m.name) { m.name = String(data.name).slice(0, 14); ch = true; }
     if (data.hero && data.hero !== m.hero) { m.hero = data.hero; ch = true; }
     if (data.tt !== undefined && (data.tt | 0) !== (m.tt | 0)) { m.tt = data.tt | 0; ch = true; }
+    if (data.sk !== undefined && (data.sk | 0) !== (m.sk | 0)) { m.sk = data.sk | 0; ch = true; }
     if (data.cid && data.cid !== m.cid) {         /* رقم اتصال جديد = رجع فعلاً، مو رسالة متأخرة بعد «مع السلامة» */
       m.cid = data.cid; m.byeAt = 0; m.left = false; ch = true;
       if (!m.conn) { m.conn = true; m.discAt = 0; }
@@ -428,9 +429,10 @@ sess.setMe = m => {
   if (m.name !== undefined) me.name = String(m.name);
   if (m.hero) me.hero = m.hero;
   if (m.tt !== undefined) me.tt = m.tt | 0;
+  if (m.sk !== undefined) me.sk = m.sk | 0;
   if (sess.state !== 'in') return;
-  if (sess.isHost) { const q = member(sess.slot); if (q) { q.name = me.name; q.hero = me.hero; q.tt = me.tt; rosterChanged(); pubRoster(); } }
-  else env('m', { name: me.name, hero: me.hero, tt: me.tt, pid: me.pid });
+  if (sess.isHost) { const q = member(sess.slot); if (q) { q.name = me.name; q.hero = me.hero; q.tt = me.tt; q.sk = me.sk; rosterChanged(); pubRoster(); } }
+  else env('m', { name: me.name, hero: me.hero, tt: me.tt, sk: me.sk, pid: me.pid });
 };
 sess.setAd = a => {
   if (a.wave === ad.wave && a.phase === ad.phase) return;

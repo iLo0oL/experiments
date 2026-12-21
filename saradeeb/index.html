@@ -92,19 +92,24 @@ ul,ol{list-style:none}
 .field span{font:700 22px/1 var(--px);color:var(--g);white-space:nowrap;padding-bottom:3px}
 .field input{flex:1;height:42px;border:0;padding:0;background:none;outline:0;font:700 18px/1 var(--tx);-webkit-user-select:text;user-select:text}
 .field input::placeholder{color:var(--s)}
-.picker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.picker{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;container-type:inline-size}
 .hcard{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 3px 8px;border:3px solid var(--k);background:var(--n);color:#fff;box-shadow:inset 0 3px 0 var(--d),inset 0 -3px 0 var(--n2),0 4px 0 var(--k);margin-bottom:4px}
 .hcard:active{transform:translateY(2px);box-shadow:inset 0 3px 0 var(--d),inset 0 -3px 0 var(--n2),0 2px 0 var(--k)}
 .hcard[aria-checked=true]{background:var(--d);border-color:var(--gold);box-shadow:inset 0 3px 0 var(--s),inset 0 -3px 0 #2b3250,0 4px 0 var(--O)}
 .hcard[aria-checked=true] .hn{color:var(--y)}
 .sb{display:flex;align-items:flex-end;justify-content:center;width:100%;height:68px;overflow:hidden}
 .sb canvas{display:block;flex:none}
-.hn{font:800 24px/1 var(--px);padding-bottom:2px}
-.hb{display:grid;gap:3px;width:100%;padding:0 2px;margin-top:2px}
-.hb span{display:flex;align-items:center;gap:2px}
-.hb b{flex:none;width:29px;font:700 12px/1 var(--tx);color:var(--l);text-align:start}
-.hb i{flex:1;height:7px;background:var(--k)}
-.hcard[aria-checked=true] .hb i{background:var(--n)}
+.hn{font:800 24px/1 var(--px);padding-bottom:2px;white-space:nowrap}
+.picker .hcard{padding-inline:1px}.picker .hn{font-size:min(24px,6.6cqw)}
+.hcard.lock{background:var(--k)}.hcard.lock .hn{color:var(--g)}.hcard.lock canvas{filter:brightness(.25)}
+.lk{position:absolute;top:2px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:1px 4px 3px;background:var(--k);border:2px solid var(--gold);font:800 17px/1 var(--px);color:var(--y);white-space:nowrap}
+.hcard:not(.lock) .lk{display:none}
+.hb{display:flex;gap:10px;clear:both;margin-top:6px}
+.hb span{flex:1;min-width:0;display:flex;align-items:center;gap:2px}
+.hinfo .hb b{flex:none;font:700 12px/1 var(--tx);color:var(--l);margin-inline-end:3px}
+.hb i{flex:1;height:7px;background:var(--n)}
+.hsk{float:left;float:inline-end;margin-inline-start:8px;min-height:32px;padding:2px 9px 5px;border:2px solid var(--k);background:var(--gold);color:var(--k);font:800 19px/1 var(--px);box-shadow:0 2px 0 var(--O)}
+.hsk:active{transform:translateY(1px);box-shadow:0 1px 0 var(--O)}
 .hb .hp i.on{background:var(--r)}.hb .dm i.on{background:var(--o)}.hb .rg i.on{background:var(--b)}
 .hinfo{min-height:62px;padding:7px 10px 8px;background:var(--k);border:3px solid var(--d);font-size:14px;line-height:1.4;color:var(--l)}
 .hinfo b{font:800 22px/1 var(--px);color:var(--gold);margin-inline-end:6px}
@@ -125,13 +130,13 @@ ul,ol{list-style:none}
   .menu{gap:20px}.mA,.mB{gap:7px}
   .pitch{font-size:13px}
   .field{min-height:44px}.field input{height:38px}
-  .sb{height:46px}.hn{font-size:21px}.hcard{padding:4px 3px 6px}
+  .sb{height:46px}.hn{font-size:21px}.picker .hn{font-size:min(21px,6.6cqw)}.hcard{padding:4px 3px 6px}
   .hinfo{min-height:50px;font-size:13px;padding:5px 8px 6px}.hinfo small{display:none}
   .btn.big{min-height:52px;font-size:28px}
 }
 @media (min-width:1000px) and (min-height:650px){
   .menu{gap:44px}.mA,.mB{gap:14px}
-  .sb{height:92px}.hn{font-size:28px}.hb b{width:34px;font-size:13px}.hb i{height:8px}
+  .sb{height:92px}.hn{font-size:28px}.picker .hn{font-size:min(28px,6.6cqw)}.hinfo .hb b{font-size:13px}.hb i{height:8px}
   .hinfo{font-size:16px;min-height:74px}.pitch{font-size:17px}
   .btn.big{min-height:68px;font-size:36px}
 }
@@ -168,7 +173,7 @@ ul,ol{list-style:none}
 .slot .crown{position:absolute;top:-12px;inset-inline-start:8px}
 .picker.mini .hcard{padding:3px 2px 5px}
 .picker.mini .sb{height:46px}
-.picker.mini .hn{font-size:20px}
+.picker.mini .hn{font-size:min(20px,6.6cqw)}
 .wait{text-align:center;font:700 24px/1.1 var(--px);color:var(--x);min-height:48px;display:grid;place-items:center;animation:blink 1.6s steps(2) infinite}
 @media (min-width:700px),(orientation:landscape) and (max-height:520px){
   .lobby{grid-template-columns:1fr 1fr;gap:28px;align-items:center}
@@ -493,6 +498,29 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 #bSolo.new::after{content:'تحدي اليوم';position:absolute;top:-11px;inset-inline-end:-3px;background:var(--y);color:var(--k);font:800 15px/1 var(--px);padding:1px 5px 4px;pointer-events:none}
 #bdDiffs{display:flex}#bdDiffs button{flex:1 1 0;min-width:0}
 .btn.df[aria-pressed=true]{outline:3px solid var(--gold);outline-offset:-6px}
+/* فتح بطل أو شكل بالنقاط */
+.grp{display:flex;align-items:center;justify-content:center;gap:6px;font:800 24px/1 var(--px);color:var(--x)}
+.grp b{color:var(--y)}
+.grl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.grl.one{grid-template-columns:1fr}
+.gcard{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 3px 8px;border:3px solid var(--k);background:var(--n2);color:#fff;box-shadow:inset 0 3px 0 var(--d),0 4px 0 var(--k);margin-bottom:4px}
+.gcard .sb{height:76px}
+.gcard.view{border-color:var(--gold);background:var(--d)}.gcard.view .hn{color:var(--y)}
+.gs{display:flex;align-items:center;justify-content:center;gap:3px;min-height:22px;font:800 19px/1 var(--px);color:var(--g)}
+.gcard.sel .gs{color:#9be36b}.gs.pr{color:var(--y)}
+.ghero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;padding:8px 12px 10px;background:var(--k);border:3px solid var(--d)}
+.ghero .sb{width:80px;height:92px}
+.gi{display:grid;gap:4px;font-size:14px;line-height:1.4;color:var(--l)}
+.gi b{font:800 30px/1 var(--px);color:var(--gold)}.gi small{font-size:13px;color:var(--g)}
+#bGearBuy{display:flex;align-items:center;justify-content:center;gap:6px;background:var(--gold);color:var(--k)}
+#bGearBuy.off{background:var(--n2);color:var(--g)}
+.grh{text-align:center;font:700 13px/1.4 var(--tx);color:var(--g)}
+/* جوال بالعرض: الزرين جنب بعض والتلميح يختفي، عشان النافذة كلها تبان بدون سحب */
+@media (orientation:landscape) and (max-height:480px){
+  #shGear>.panel{max-width:560px;grid-template-columns:1fr 1fr;gap:7px;padding:10px 12px}
+  #shGear .ttl{font-size:26px}#shGear .ttl,.grp,.grl{grid-column:1/-1}
+  .grh{display:none}.gcard .sb{height:54px}.ghero .sb{height:64px}.ghero{padding:5px 10px 7px}.gi small{display:none}
+  #bGearBuy[hidden]+#bGearClose{grid-column:1/-1}
+}
 #bDiff:disabled{opacity:1;background:var(--k);box-shadow:none;color:var(--g)}
 /* جوال قصير بالطول: الصعوبة والخروج بصف واحد عشان الغرفة تدخل بدون سحب */
 @media (orientation:portrait) and (max-height:720px){
@@ -507,7 +535,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .rows li span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 0}
 .rows li b{flex:none;font:700 21px/1 var(--px);color:var(--x);padding-bottom:3px}
 .rows li.me{box-shadow:inset 0 0 0 2px var(--gold)}
-.rows.plain li::before{content:none}.rows.plain li{counter-increment:none;padding-inline:10px}.rows.plain li.none b{font:700 14px/1 var(--tx);color:var(--g);padding-bottom:0}.rows.plain.st li:nth-child(5){margin-top:6px}
+.rows.plain li::before{content:none}.rows.plain li{counter-increment:none;padding-inline:10px}.rows.plain li.none b{font:700 14px/1 var(--tx);color:var(--g);padding-bottom:0}.rows.plain.st li:nth-child(6){margin-top:6px}
 .rows li.me span{color:var(--y)}
 .rows li.tl,.rows li.bk{min-height:46px;padding-block:4px}
 .rows li.tl span,.rows li.bk span{display:grid;gap:4px;white-space:normal;padding:0;min-width:0}
@@ -708,6 +736,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
           </div>
           <p class="oline" id="ovBest" hidden></p>
           <p class="oline" id="ovRank" hidden></p>
+          <p class="oline" id="ovPts" hidden></p>
         </div>
         <div class="oB">
           <ul class="omates" id="ovMates"></ul>
@@ -781,6 +810,18 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
         <h2 class="ttl" id="dfTitle">اختر الصعوبة</h2>
         <div class="dfl" id="dfList"></div>
         <button class="btn" id="bDiffClose" type="button" data-snd="back">رجوع</button>
+      </div>
+    </div>
+
+    <!-- فتح بطل أو شكل بالنقاط -->
+    <div class="sheet" id="shGear" hidden>
+      <div class="panel" role="dialog" aria-labelledby="grTitle">
+        <h2 class="ttl" id="grTitle"></h2>
+        <p class="grp" id="grPts"></p>
+        <div class="grl" id="grList"></div>
+        <p class="grh" id="grHint"></p>
+        <button class="btn" id="bGearBuy" type="button" data-snd="none" hidden></button>
+        <button class="btn" id="bGearClose" type="button" data-snd="back">رجوع</button>
       </div>
     </div>
 

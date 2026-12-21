@@ -20,12 +20,18 @@ function loadProfile() {
   if (!/^[a-z0-9]{6,24}$/.test(p.pid || '')) p.pid = rid(12);
   if (typeof p.name !== 'string' || !p.name.trim()) p.name = 'بطل' + Math.floor(10 + Math.random() * 90);
   if (!D.heroes[p.hero]) p.hero = 'knight';
-  p.opts = Object.assign({ sfx: true, music: true, shake: true, vibe: true, autoAim: true, autoFire: touchDev, stickFix: false, full: touchDev }, p.opts);
+  /* التقدم الدائم: نقاط تتجمع من كل جولة + اللي انفتح فيها (h:بطل، s:بطل:رقم الشكل) + الشكل المختار لكل بطل */
+  if (!p.own || typeof p.own !== 'object') p.own = {};
+  if (!p.skin || typeof p.skin !== 'object') p.skin = {};
+  if (D.heroes[p.hero].lock && !p.own['h:' + p.hero]) p.hero = 'knight';
+  p.opts = Object.assign({ sfx: true, shake: true, vibe: true, autoAim: true, autoFire: touchDev, stickFix: false, full: touchDev }, p.opts);
   p.best = Object.assign({ wave: 0, byHero: {} }, p.best);
   if (!Array.isArray(p.best.byDiff)) p.best.byDiff = [p.best.wave | 0];
   for (let i = 0; i < D.diffs.length; i++) p.best.byDiff[i] = p.best.byDiff[i] | 0;
   p.diff = Math.max(0, Math.min(D.diffs.length - 1, p.diff | 0));
   p.stats = Object.assign({ runs: 0, kills: 0, gold: 0 }, p.stats);
+  p.pts = Math.max(0, Math.floor(+p.pts) || 0);
+  if (!p.ptsInit) { p.ptsInit = 1; p.pts += (p.best.wave | 0) * 5 + Math.min(100, p.stats.runs | 0) * 2; }      /* هدية مرة وحدة للي لعب قبل النقاط */
   /* كتاب الوحوش {نوع: كم قتلت} + عدادات الإنجازات + الألقاب المفتوحة + اللقب المختار */
   p.daily = Object.assign({ day: '', best: 0, tries: 0, streak: 0, last: '', top: 0 }, p.daily);
   if (!p.book || typeof p.book !== 'object') p.book = {};
@@ -37,6 +43,11 @@ function loadProfile() {
 }
 const prof = loadProfile();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(prof)); } catch (e) { /* خاص/ممتلي */ } }
+const heroOpen = id => !!D.heroes[id] && (!D.heroes[id].lock || !!prof.own['h:' + id]);
+const skinOf = (id, n) => (D.skins && D.skins[id] && D.skins[id][n - 1]) || null;
+const skinOpen = (id, n) => n === 0 || !!(skinOf(id, n) && prof.own['s:' + id + ':' + n]);
+const mySkin = () => { const n = prof.skin[prof.hero] | 0; return n > 0 && skinOpen(prof.hero, n) ? n : 0; };
+const meRow = () => ({ slot: 0, name: prof.name, hero: prof.hero, sk: mySkin(), conn: true });
 let triedCode = '';
 function rejoinInfo() { const r = prof.run; return r && r.code && !r.gone && Date.now() - r.at < 180000 ? { code: r.code } : null; }
 /* ------------------------------------------------------------------ تحدي اليوم
@@ -52,7 +63,7 @@ function titleVal(t) { let v = 0; try { v = Math.floor(+t.get(prof)) || 0; } cat
 const titleRows = () => D.titles.map(t => ({ id: t.id, name: t.name, desc: t.desc, need: t.need, have: Math.min(t.need, titleVal(t)), open: !!prof.titles[t.id] }));
 function pushProfile() {
   UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, stats: prof.stats, diff: prof.diff, rejoin: sim ? null : rejoinInfo(),
-    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo() });
+    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo(), pts: prof.pts, own: prof.own, skin: prof.skin });
 }
 /* نفحص الإنجازات ونفتح الألقاب الجديدة. وقت اللعب التنبيه قصير عشان ما يغطي الشاشة */
 let bookDirty = false;
@@ -71,17 +82,16 @@ function buzz(p, gap) {
   const t = performance.now(); if (gap && t - buzzAt < gap) return;
   buzzAt = t; try { navigator.vibrate(p); } catch (e) { /* ممنوع قبل أول لمسة */ }
 }
-function applyAudio() { Audio.set({ sfx: prof.opts.sfx ? 0.8 : 0, music: prof.opts.music ? 0.35 : 0 }); }
+function applyAudio() { Audio.set({ sfx: prof.opts.sfx ? 0.8 : 0, music: 0 }); }      /* اللعبة بدون موسيقى (بطلب)، الأصوات بس */
 
 /* ------------------------------------------------------------------ الحالة */
 let sim = null, sess = null, solo = false, paused = false, visit = -1, quickTimer = 0, quickMode = false;
 let acc = 0, last = now(), prevPhase = '', prevShop = false, prevWave = 0, shopSig = '', overShown = false, afkWarned = false;
-let lastAd = '', track = '', firstRun = false, hostToastAt = 0;
+let lastAd = '', firstRun = false, hostToastAt = 0;
 
-function music(name) { if (name !== track) { track = name; Audio.music(name); } }
 function destroySim() { sim = null; solo = false; paused = false; visit = -1; prevPhase = ''; prevShop = false; overShown = false; UI.paused(false); UI.shop({ open: false }); }
 function toMenu(toastText, kind) {
-  destroySim(); UI.screen('menu'); music('menu'); pushProfile();
+  destroySim(); UI.screen('menu'); pushProfile();
   if (toastText) UI.toast(toastText, kind || 'bad');
 }
 function newSim(o) {
@@ -96,7 +106,7 @@ function startSolo(toastText, diff) {
   destroySim();
   solo = true;
   newSim({ mySlot: 0, role: 'solo', diff: diff | 0 });
-  sim.setRoster([{ slot: 0, name: prof.name, hero: prof.hero, conn: true }]);
+  sim.setRoster([meRow()]);
   sim.requestStart();
   UI.screen('game');
   if (toastText) UI.toast(toastText, 'info');
@@ -107,7 +117,7 @@ function startDaily() {
   destroySim();
   solo = true; dailyDay = dayKey();
   newSim({ mySlot: 0, role: 'solo', diff: 0, seed: daySeed(dailyDay), daily: true });
-  sim.setRoster([{ slot: 0, name: prof.name, hero: prof.hero, conn: true }]);
+  sim.setRoster([meRow()]);
   sim.requestStart();
   UI.screen('game');
   UI.toast(say('daily'), 'info');
@@ -119,7 +129,7 @@ function ensureSession() {
   const b = qs.get('broker');
   const bus = Net.createBus(b ? { brokers: [b] } : {});
   sess = Session.create({ bus, now, wall: () => Date.now(), rand: Math.random, ver: D.VER,
-    me: { pid: prof.pid, name: prof.name, hero: prof.hero, tt: D.titleNo(prof.title) }, clock: () => (sim && !solo ? sim.T : 0) });
+    me: { pid: prof.pid, name: prof.name, hero: prof.hero, tt: D.titleNo(prof.title), sk: mySkin() }, clock: () => (sim && !solo ? sim.T : 0) });
   sess.onstate = onState; sess.onroster = onRoster; sess.onhost = onHost;
   sess.onmsg = (from, pkt, fromHost) => { if (sim && !solo) sim.onNet(from, pkt, fromHost); };
   return sess;
@@ -207,9 +217,11 @@ function endRunStats() {
   if (isBest) prof.best.byDiff[di] = s.wave;
   if (s.wave > prof.best.wave) prof.best.wave = s.wave;
   if (s.wave > (prof.best.byHero[s.hero] || 0)) prof.best.byHero[s.hero] = s.wave;
+  const pts = Math.max(0, Math.round(s.wave * (D.rules.ptsDiff[di] || 1)));      /* نقطة لكل موجة، والصعب والجحيم أكثر */
+  prof.pts += pts;
   bookDirty = false; save();
   checkTitles();
-  return { s, isBest, dBest };
+  return { s, isBest, dBest, pts };
 }
 function isoWeek() {
   const d = new Date(), t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
@@ -243,14 +255,19 @@ function showOver() {
   const r = endRunStats(), s = r ? r.s : sim.summary(), team = !solo && s.team.length > 1;
   delete prof.run; save();
   const o = { wave: s.wave, depth: s.depth, diff: s.diff | 0, kills: s.kills, gold: s.gold, time: s.time, best: s.daily ? prof.daily.best | 0 : prof.best.byDiff[s.diff | 0] | 0, isBest: !!(r && (s.daily ? r.dBest : r.isBest)), canRestart: true, rank: null, mates: team ? s.team : [],
-    daily: !!s.daily, streak: s.daily ? dailyInfo().streak : 0 };
-  UI.over(o); UI.screen('over'); music('menu');
+    daily: !!s.daily, streak: s.daily ? dailyInfo().streak : 0, pts: r ? r.pts : 0, ptsAll: prof.pts };
+  UI.over(o); UI.screen('over');
   if (r && (s.daily ? r.dBest : r.isBest)) UI.toast(say(s.daily ? 'dailyBest' : 'best'), 'good');
   pushProfile();
   submitScore(s, team, rank => { if (overShown) { o.rank = rank; UI.over(o); } });
 }
 
 /* ------------------------------------------------------------------ أزرار الواجهة */
+function setHero(id) {
+  prof.hero = id; save(); pushProfile();
+  if (sess) sess.setMe({ hero: prof.hero, sk: mySkin() });
+  if (sim && solo) sim.setRoster([meRow()]);
+}
 function onAction(a, p) {
   p = p || {};
   switch (a) {
@@ -270,10 +287,27 @@ function onAction(a, p) {
     case 'leave': leaveRoom(); break;
     case 'hero':
       if (!D.heroes[p.id]) break;
-      prof.hero = p.id; save(); pushProfile();
-      if (sess) sess.setMe({ hero: prof.hero });
-      if (sim && solo) sim.setRoster([{ slot: 0, name: prof.name, hero: prof.hero, conn: true }]);
+      if (!heroOpen(p.id)) { pushProfile(); break; }
+      setHero(p.id);
       break;
+    case 'unlock': {     /* فتح بطل (skin = 0) أو شكل بالنقاط */
+      const hero = D.heroes[p.hero] ? p.hero : '', n = p.skin | 0;
+      if (!hero || n < 0) break;
+      const key = n ? 's:' + hero + ':' + n : 'h:' + hero, cost = n ? (skinOf(hero, n) || {}).cost | 0 : D.heroes[hero].lock | 0;
+      if (!cost || prof.own[key] || (n && !heroOpen(hero))) break;
+      if (prof.pts < cost) { UI.toast(say('needPts'), 'bad'); break; }
+      prof.pts -= cost; prof.own[key] = 1;
+      if (n) { prof.skin[hero] = n; setHero(prof.hero); UI.toast(say('gotSkin', { name: skinOf(hero, n).name }), 'good'); }
+      else { setHero(hero); UI.toast(say('gotHero', { name: D.heroes[hero].name }), 'good'); }
+      Audio.sfx('buy');
+      break;
+    }
+    case 'skin': {       /* اختيار شكل مفتوح (0 = الأصلي) */
+      const n = p.n | 0;
+      if (!D.heroes[p.hero] || !skinOpen(p.hero, n)) break;
+      prof.skin[p.hero] = n; setHero(prof.hero);
+      break;
+    }
     case 'name':
       prof.name = String(p.name || '').trim().slice(0, 12) || prof.name; save();
       if (sess) sess.setMe({ name: prof.name });
@@ -375,9 +409,6 @@ function phaseChange(ph) {
     if (prevPhase === 'over' || overShown) { overShown = false; statsDone = -1; }
     UI.screen(ph === 'lobby' && sess && !sess.pub && !solo ? 'lobby' : 'game');
   }
-  if (ph === 'lobby') music('menu');
-  else if (ph === 'shop') music('shop');
-  else if (ph === 'intro' || ph === 'wave') music(sim.wave > 0 && sim.wave % 5 === 0 ? 'boss' : 'battle');
   if (ph === 'lobby') pushLobby();
 }
 const hud = { mates: [] };
@@ -466,7 +497,7 @@ function raf() { if (!document.hidden) { try { frame(false); } catch (e) { conso
 /* ------------------------------------------------------------------ الإقلاع */
 function boot() {
   UI.init({ onAction });
-  applyAudio(); pushProfile(); UI.screen('menu'); music('menu');
+  applyAudio(); pushProfile(); UI.screen('menu');
   checkTitles();          /* لاعب قديم: ألقابه اللي استحقها قبل تنفتح له من أول مرة */
   const cv = document.getElementById('cv');
   Render.init(cv); Render.resize();
