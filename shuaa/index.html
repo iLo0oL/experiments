@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>شعاع</title>
+<meta name="description" content="شعاع: ليزر تاق بكاميرا جوالك. سوّ غرفة مع أصحابك، نشّن عليهم بالكاميرا واضغط. فريقين أو كل واحد لحاله، ثلاث أسلحة وصاروخ وفلاش ودرع، وتدريب لحالك ضد درونات تطير حولك.">
+<meta name="claude:search" content="شعاع: لعبة ليزر تاق بالواقع المعزز تشتغل بمتصفح الجوال. الكاميرا تتعرف على أجسام الناس وتفرق الراس من الجسم، وكل لاعب يسجل بصمة لون لبسه عشان الجوالات تعرف مين اللي انصاب ومن أي فريق. غرف أونلاين برمز أو رابط أو كود QR، فريقين (الصقور والذيابة) أو كل واحد لحاله، ثلاث أسلحة (رشاش وقناص بمنظار وشوزن)، قدرات صاروخ وفلاش ودرع، ورجوع بعد الطيحة. وتدريب لحالك: درونات وهمية تحوم حولك بالـ360 درجة بحساس الجوال. An original browser AR laser-tag game: pose detection with MediaPipe, outfit colour signatures to identify players, online rooms over MQTT, three weapons, abilities and a 360° drone training mode.">
+<meta name="theme-color" content="#05070d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="شعاع">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap">
+<style>
+/* VOICE a night game with the boys in the yard: short, cheeky, encouraging
+   IDEA a laser arena laid over the real world: neon lines on black glass, like a visor HUD
+   PICTURE the live camera is the star; everything else is thin neon over it
+   COLOUR night #05070d / panels #0c1220 / lines #1b2742, cyan #2de2e6 (falcons), magenta #ff3d7f (wolves), yellow #ffd23f for highlights, red #ff3d5a = enemy, green #5cff8d = friend
+   TYPE Tajawal everywhere, heavy weights for numbers
+   LAYOUT full-bleed camera, thin HUD strip on top, the bottom corners belong to the thumbs (fire on both sides) */
+:root{--bg:#05070d;--pn:#0c1220;--pn2:#111a2e;--ln:#1b2742;--tx:#e8f1ff;--mu:#8796b5;--cy:#2de2e6;--mg:#ff3d7f;--ye:#ffd23f;--rd:#ff3d5a;--gr:#5cff8d;
+--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:Tajawal,"Segoe UI",Tahoma,system-ui,sans-serif;overscroll-behavior:none}
+body{overflow:hidden;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+input{font:inherit}
+.screen{position:fixed;inset:0;overflow:auto;padding:calc(18px + var(--st)) calc(16px + var(--sr)) calc(18px + var(--sb)) calc(16px + var(--sl))}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1.5px solid var(--ln);background:var(--pn2);border-radius:14px;padding:12px 18px;font-weight:800;font-size:16px;transition:transform .08s,border-color .2s}
+.btn:active{transform:scale(.97)}
+.btn.hot{background:linear-gradient(135deg,#19c6cf,#0e8fb0);border-color:#5ff4f8;color:#02141a;box-shadow:0 0 22px rgba(45,226,230,.35)}
+.btn.big{font-size:19px;padding:16px 20px;border-radius:18px}
+.btn.sm{font-size:14px;padding:8px 12px;border-radius:11px}
+.btn.ghost{background:transparent}
+.btn.wide{width:100%}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.card{background:rgba(12,18,32,.92);border:1px solid var(--ln);border-radius:18px;padding:14px;margin:12px 0}
+.chip{font-size:13px;background:var(--pn);border:1px solid var(--ln);border-radius:99px;padding:5px 10px}
+.sw{display:inline-block;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.7);vertical-align:middle;flex:none}
+.sw.none{border-style:dashed;border-color:var(--mu)}
+.shake{animation:shk .4s}
+@keyframes shk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+
+/* ---------- القائمة */
+#home{display:flex;flex-direction:column;align-items:center;max-width:520px;margin:0 auto;
+background:radial-gradient(120% 60% at 50% 0%,rgba(45,226,230,.13),transparent 60%),radial-gradient(90% 50% at 50% 100%,rgba(255,61,127,.12),transparent 60%),
+repeating-linear-gradient(0deg,transparent 0 31px,rgba(45,226,230,.05) 31px 32px),repeating-linear-gradient(90deg,transparent 0 31px,rgba(45,226,230,.05) 31px 32px),var(--bg)}
+@media (min-width:560px){#home{max-width:none;padding-inline:calc((100vw - 480px)/2)}}
+.hero{text-align:center;margin-top:min(6vh,40px)}
+.hero svg{width:min(42vw,170px);height:auto;filter:drop-shadow(0 0 18px rgba(45,226,230,.55))}
+.hero h1{font-size:58px;font-weight:900;margin:2px 0 0;letter-spacing:1px;background:linear-gradient(180deg,#fff,#9df7f9);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 30px rgba(45,226,230,.35)}
+.hero .tag{color:var(--mu);margin:4px 0 0;font-size:16px}
+.field{display:block;width:100%;margin:22px 0 6px}
+.field span{display:block;font-size:13px;color:var(--mu);margin-bottom:6px}
+.field input{width:100%;background:var(--pn);border:1.5px solid var(--ln);border-radius:14px;padding:14px;color:var(--tx);font-size:18px;font-weight:700;outline:none}
+.field input:focus{border-color:var(--cy)}
+.menu{display:grid;gap:10px;width:100%;margin-top:12px}
+.hw{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.hw button{border:1.5px solid var(--ln);background:var(--pn);border-radius:12px;padding:9px 4px;font-weight:800;font-size:15px}
+.hw button.on{border-color:var(--c);color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--pn))}
+.field+.field{margin-top:12px}
+.stats{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;color:var(--mu);font-size:13px;margin:18px 0 8px}
+.corner{position:fixed;top:calc(12px + var(--st));left:calc(12px + var(--sl));width:44px;height:44px;border-radius:50%;border:1px solid var(--ln);background:rgba(12,18,32,.75);font-size:18px;z-index:5}
+.back{color:var(--mu);font-size:13px;margin-top:auto;padding-top:14px;text-decoration:none}
+
+/* ---------- الغرفة */
+#room{max-width:560px;margin:0 auto}
+@media (min-width:600px){#room{max-width:none;padding-inline:calc((100vw - 560px)/2)}}
+#room header{display:flex;justify-content:space-between;align-items:center}
+.codebox{text-align:center;margin:10px 0}
+.codebox small{color:var(--mu)}
+.code-big{font-size:46px;font-weight:900;letter-spacing:6px;direction:ltr;color:var(--cy);text-shadow:0 0 20px rgba(45,226,230,.45);margin:2px 0 8px}
+.me-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.me-top b{font-size:18px;flex:1}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.tm{border:2px solid var(--ln);background:var(--pn);border-radius:14px;padding:11px;font-weight:800;font-size:16px}
+.tm.on{border-color:var(--c);box-shadow:0 0 16px color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 16%,var(--pn))}
+.wpns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.wp{border:2px solid var(--ln);background:var(--pn);border-radius:14px;padding:10px 6px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px}
+.wp i{font-style:normal;font-size:24px}.wp b{font-size:15px}.wp small{font-size:11px;color:var(--mu);line-height:1.35}
+.wp.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,var(--pn))}
+.wpns.mini{max-width:360px;margin:16px auto}
+#players h4{margin:8px 0 6px;font-size:16px}
+#players h4 small{color:var(--mu);font-weight:500}
+.pl{list-style:none;margin:0 0 6px;padding:0;display:grid;gap:6px}
+.pl li{display:flex;align-items:center;gap:8px;background:var(--pn);border-radius:12px;padding:9px 10px;border-inline-start:4px solid var(--c)}
+.pl li.empty{color:var(--mu);border-color:var(--ln);font-size:14px}
+.pl .end{margin-inline-start:auto}
+.warn{color:var(--ye);font-size:12px}
+.warnbox{background:rgba(255,210,63,.1);border:1px solid rgba(255,210,63,.4);border-radius:12px;padding:10px;font-size:14px;margin:8px 0 0}
+.srow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
+.srow>span{width:78px;color:var(--mu);font-size:14px}
+.op{border:1.5px solid var(--ln);background:var(--pn);border-radius:10px;padding:7px 11px;font-weight:700;font-size:14px}
+.op.on{border-color:var(--cy);color:var(--cy)}
+.op:disabled{opacity:.55;cursor:default}
+.op.on:disabled{opacity:1}
+.bottom{position:sticky;bottom:0;padding:10px 0 4px;background:linear-gradient(transparent,var(--bg) 30%)}
+.wait{text-align:center;color:var(--mu);margin:8px 0}
+
+/* ---------- الكاميرا والساحة */
+#stage{position:fixed;inset:0;background:#000;overflow:hidden}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:50% 50%}
+#cam.mirror{transform:scaleX(-1)}
+#fx{position:absolute;inset:0;touch-action:none}
+#play,#scan{background:transparent;padding:0;overflow:hidden;pointer-events:none}
+#play>*,#scan>*{pointer-events:auto}
+#hurt{position:absolute;inset:0;pointer-events:none!important;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(255,30,60,.75) 100%)}
+.lowhp #hurt{animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.55}}
+#blind{position:absolute;inset:0;pointer-events:none!important;opacity:0;background:#fff}
+.htop{position:absolute;top:calc(8px + var(--st));left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:rgba(5,8,16,.62);border:1px solid rgba(45,226,230,.3);border-radius:14px;padding:6px 12px;font-weight:800;white-space:nowrap;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.htop .tmr{font-size:20px;color:var(--cy);min-width:52px;text-align:center}
+.hurry .htop .tmr{color:var(--rd);animation:pulse .8s infinite}
+.htop .sc{font-size:16px}
+.htop .kd{font-size:13px;color:var(--mu)}
+.hstat{position:absolute;top:calc(58px + var(--st));right:calc(10px + var(--sr));display:flex;flex-direction:column;align-items:flex-end;gap:5px;pointer-events:none!important}
+.hp{position:relative;width:min(38vw,170px);height:20px;background:rgba(5,8,16,.65);border:1px solid rgba(255,255,255,.25);border-radius:8px;overflow:hidden}
+.hp i{position:absolute;inset:0 auto 0 0;width:100%;background:var(--gr);transition:width .2s}
+[dir=rtl] .hp i{inset:0 0 0 auto}
+.hp b{position:absolute;inset:0;text-align:center;font-size:13px;line-height:20px;text-shadow:0 1px 2px #000}
+.hstat span{font-size:13px;font-weight:800;background:rgba(5,8,16,.6);border-radius:8px;padding:2px 7px}
+.hstat span:empty{display:none}
+#play .corner{top:calc(10px + var(--st))}
+#feed{position:absolute;top:calc(58px + var(--st));left:calc(10px + var(--sl));display:flex;flex-direction:column;gap:4px;align-items:flex-start;pointer-events:none!important;max-width:55vw}
+#feed div{background:rgba(5,8,16,.65);border-radius:8px;padding:3px 8px;font-size:13px;transition:opacity .5s}
+#feed div.out{opacity:0}
+#center{position:absolute;top:30%;left:0;right:0;text-align:center;font-size:44px;font-weight:900;text-shadow:0 0 18px rgba(0,0,0,.9),0 0 30px rgba(45,226,230,.6);pointer-events:none!important}
+#center:empty{display:none}
+.ctrl{position:absolute;inset:auto 0 0 0;height:0;pointer-events:none!important}
+.fire{position:absolute;bottom:calc(22px + var(--sb));width:min(24vw,96px);height:min(24vw,96px);border-radius:50%;border:3px solid rgba(255,61,90,.9);background:radial-gradient(circle at 50% 40%,rgba(255,90,110,.55),rgba(140,10,30,.55));box-shadow:0 0 22px rgba(255,61,90,.5),inset 0 0 18px rgba(255,255,255,.15);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;pointer-events:auto}
+.fire:active{transform:scale(.93);background:radial-gradient(circle at 50% 40%,rgba(255,140,150,.75),rgba(200,20,50,.7))}
+.fire svg{width:46%;height:46%}
+.fire.l{left:calc(16px + var(--sl))}
+.fire.r{right:calc(16px + var(--sr))}
+.mid{position:absolute;bottom:calc(20px + var(--sb));left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:auto}
+.ammo{background:rgba(5,8,16,.65);border-radius:12px;padding:4px 12px;text-align:center;line-height:1.15;white-space:nowrap}
+.ammo span{display:block;font-size:12px;color:var(--mu)}
+.ammo b{font-size:22px}
+.rnd{width:48px;height:48px;border-radius:50%;border:1.5px solid rgba(255,255,255,.35);background:rgba(5,8,16,.6);font-size:20px;font-weight:900}
+#btnReload{background-clip:padding-box}
+.abs{position:absolute;bottom:calc(132px + var(--sb));right:calc(16px + var(--sr));display:flex;flex-direction:column;gap:10px;pointer-events:auto}
+@media (orientation:landscape){.abs{flex-direction:row;bottom:calc(22px + var(--sb));right:calc(130px + var(--sr))}}
+.ab{position:relative;width:54px;height:54px;border-radius:50%;border:none;padding:0;background:conic-gradient(var(--cy) var(--p,360deg),rgba(255,255,255,.12) 0)}
+.ab::before{content:"";position:absolute;inset:3px;border-radius:50%;background:rgba(5,8,16,.8)}
+.ab i{position:relative;font-style:normal;font-size:24px}
+.ab b{position:absolute;inset:0;display:grid;place-items:center;font-size:16px;font-weight:900;text-shadow:0 0 4px #000}
+.ab.cool i{opacity:.3}
+body[data-kind=train] #ab-flash i::after{content:""}
+.scoped .htop,.scoped #feed{opacity:.5}
+#dead{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(40,0,10,.55);text-align:center;backdrop-filter:grayscale(1);-webkit-backdrop-filter:grayscale(1);pointer-events:none!important}
+#dead h2{font-size:46px;margin:0}
+#dead p{font-size:18px;margin:6px 0}
+#dead b{font-size:28px;color:var(--ye)}
+#dead small{color:var(--mu)}
+#board{position:absolute;inset:0;background:rgba(5,8,16,.8);display:flex;align-items:center;justify-content:center;padding:20px}
+.bd{background:var(--pn);border:1px solid var(--ln);border-radius:18px;padding:16px;width:min(420px,100%);max-height:80vh;overflow:auto;text-align:center}
+.bd small{display:block;color:var(--mu);margin-top:10px}
+table{width:100%;border-collapse:collapse;margin:4px 0 10px}
+th{color:var(--mu);font-size:13px;font-weight:700}
+td,th{padding:6px 4px;text-align:center}
+td:first-child{text-align:start;font-weight:700}
+td i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:6px;vertical-align:middle}
+tr.me td{background:rgba(45,226,230,.1)}
+tr+tr td{border-top:1px solid var(--ln)}
+h4{margin:10px 0 2px}
+
+/* ---------- تسجيل اللبس */
+.scan-top{position:absolute;top:calc(14px + var(--st));left:14px;right:14px;background:rgba(5,8,16,.72);border-radius:16px;padding:12px;text-align:center;font-weight:800;font-size:17px}
+.scan-top p{margin:0 0 8px;min-height:1.4em}
+.pbar{height:8px;background:rgba(255,255,255,.12);border-radius:8px;overflow:hidden}
+.pbar i{display:block;height:100%;width:0;background:var(--cy);transition:width .15s}
+.scan-bottom{position:absolute;bottom:calc(52px + var(--sb));left:0;right:0;display:flex;gap:10px;justify-content:center}
+.scan-tip{position:absolute;bottom:calc(10px + var(--sb));left:14px;right:14px;text-align:center;font-size:13px;color:#cfe;margin:0;text-shadow:0 1px 3px #000}
+
+/* ---------- النتيجة */
+#end{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(80% 50% at 50% 30%,rgba(45,226,230,.12),transparent),var(--bg)}
+#endBody{width:min(460px,100%)}
+#endBody h2{font-size:30px;margin:0 0 8px}
+#endBody h2.win{color:var(--ye);text-shadow:0 0 22px rgba(255,210,63,.5)}
+.bigscore{font-size:72px;font-weight:900;color:var(--cy);text-shadow:0 0 26px rgba(45,226,230,.5)}
+.mine{color:var(--mu);margin:6px 0}
+.awards{display:flex;flex-direction:column;gap:4px;margin:10px 0;font-size:15px}
+#end>.row{margin-top:16px}
+
+/* ---------- طريقة اللعب */
+#help{max-width:620px;margin:0 auto;line-height:1.75}
+@media (min-width:660px){#help{max-width:none;padding-inline:calc((100vw - 620px)/2)}}
+#help h2{margin:6px 0 4px;font-size:26px}
+#help h3{margin:18px 0 4px;color:var(--cy)}
+#help ul{padding-inline-start:20px;margin:4px 0}
+#help .safe{background:rgba(255,61,90,.1);border:1px solid rgba(255,61,90,.4);border-radius:14px;padding:4px 14px}
+
+/* ---------- طبقات */
+#loading{position:fixed;inset:0;background:rgba(5,7,13,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:30}
+#loading p{font-size:19px;font-weight:800;margin:14px 0 4px}
+#loading small{color:var(--mu);max-width:320px}
+#loading .row{margin-top:16px}
+.spin{width:54px;height:54px;border-radius:50%;border:4px solid rgba(45,226,230,.2);border-top-color:var(--cy);animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:40;padding:12px 12px calc(12px + var(--sb))}
+#sheet .card{width:min(440px,100%);margin:0;padding:18px;animation:up .2s}
+@keyframes up{from{transform:translateY(30px);opacity:0}}
+#sheet .big{font-size:20px;font-weight:800;margin:0 0 8px}
+#sheet p{margin:0 0 12px;color:#cdd8ee}
+#sheet .row{margin-top:6px}
+#sheet .row .btn{flex:1}
+input.code{width:100%;text-align:center;font-size:34px;font-weight:900;letter-spacing:8px;direction:ltr;background:var(--pn);border:1.5px solid var(--ln);border-radius:14px;padding:10px;color:var(--cy);margin-bottom:12px;outline:none;text-transform:uppercase}
+input.code:focus{border-color:var(--cy)}
+.qr{background:#fff;border-radius:14px;padding:10px;width:min(260px,70vw);margin:0 auto}
+.qr svg{display:block;width:100%;height:auto}
+#toast{position:fixed;left:50%;bottom:calc(150px + var(--sb));transform:translate(-50%,20px);background:rgba(12,18,32,.95);border:1px solid var(--ln);border-radius:12px;padding:10px 16px;font-weight:700;opacity:0;pointer-events:none;transition:.2s;z-index:50;max-width:88vw;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+body[data-screen=play] #toast{bottom:auto;top:calc(96px + var(--st))}
+</style>
+</head>
+<body data-screen="home">
+
+<div id="stage" hidden><video id="cam" playsinline muted autoplay></video><canvas id="fx"></canvas></div>
+
+<section id="home" class="screen">
+  <div class="hero">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="60" r="40" fill="none" stroke="#2de2e6" stroke-width="5"/>
+      <circle cx="60" cy="60" r="22" fill="none" stroke="#2de2e6" stroke-width="2.5" opacity=".6"/>
+      <path d="M60 6v20M60 94v20M6 60h20M94 60h20" stroke="#2de2e6" stroke-width="5" stroke-linecap="round"/>
+      <path d="M8 112 60 60" stroke="#ff3d7f" stroke-width="6" stroke-linecap="round"/>
+      <path d="M8 112 60 60" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="60" cy="60" r="7" fill="#fff"/>
+    </svg>
+    <h1>شعاع</h1>
+    <p class="tag">ليزر تاق بكاميرا جوالك. نشّن على أصحابك، واضغط!</p>
+  </div>
+  <label class="field"><span>اسمك</span><input id="name" maxlength="14" autocomplete="nickname" placeholder="وش نسميك؟"></label>
+  <div class="field"><span>سلاحك</span><div id="homeWpn" class="hw"></div></div>
+  <div class="menu">
+    <button id="btnHost" class="btn hot big">🎯 سوّ غرفة</button>
+    <button id="btnJoin" class="btn big">🔑 ادخل غرفة</button>
+    <button id="btnTrain" class="btn big">🛸 تدريب لحالك</button>
+    <button id="btnHelp" class="btn ghost">❓ طريقة اللعب</button>
+  </div>
+  <div id="homeStats" class="stats"></div>
+  <button id="sndBtn" class="corner" aria-label="الصوت">🔊</button>
+  <a class="back" href="../">→ كل التجارب</a>
+</section>
+
+<section id="room" class="screen" hidden>
+  <header><span id="netChip" class="chip">⚪ نتصل…</span><button id="roomLeave" class="btn sm ghost">✕ اطلع</button></header>
+  <div class="codebox">
+    <small>رمز الغرفة</small>
+    <div id="roomCode" class="code-big"></div>
+    <div class="row"><button id="roomShare" class="btn sm">📤 شارك الرابط</button><button id="roomQr" class="btn sm">▦ كود QR</button></div>
+    <small id="roomHost"></small>
+  </div>
+  <div id="myCard" class="card"></div>
+  <div id="players" class="card"></div>
+  <div id="settings" class="card"></div>
+  <div class="bottom">
+    <button id="startBtn" class="btn hot big wide">🚀 ابدأ الجولة</button>
+    <p id="waitHost" class="wait">ننتظر الهوست يبدأ… ⏳</p>
+    <button id="rejoinBtn" class="btn hot big wide" hidden>🎮 الجولة شغّالة! ادخل</button>
+  </div>
+</section>
+
+<section id="scan" class="screen" hidden>
+  <div class="scan-top"><p id="scanMsg"></p><div class="pbar"><i id="scanBar"></i></div></div>
+  <div class="scan-bottom"><button id="scanFlip" class="btn">🔄 الكاميرا الثانية</button><button id="scanCancel" class="btn ghost">إلغاء</button></div>
+  <p class="scan-tip">💡 أدق شي: صاحبك يمسك جوالك ويصوّرك بالكاميرا الخلفية من بعيد شوي</p>
+</section>
+
+<section id="play" class="screen" hidden>
+  <div id="hurt"></div><div id="blind"></div>
+  <div id="hTop" class="htop"><span id="hTimer" class="tmr"></span><span id="hScore" class="sc"></span><span id="hKD" class="kd"></span></div>
+  <div class="hstat"><div class="hp"><i id="hHpBar"></i><b id="hHpTxt">100</b></div><span id="hShield"></span><span id="hPeople"></span></div>
+  <button id="btnExit" class="corner" aria-label="اطلع">✕</button>
+  <div id="feed"></div>
+  <div id="center"></div>
+  <div class="ctrl">
+    <button class="fire l" aria-label="أطلق"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="#fff"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <div class="mid">
+      <div class="ammo"><span id="hWpn"></span><b id="hAmmo"></b></div>
+      <div class="row"><button id="btnReload" class="rnd" aria-label="عبّي">⟳</button><button id="btnZoom" class="rnd" aria-label="منظار">🔍</button></div>
+    </div>
+    <div class="abs">
+      <button id="ab-rocket" class="ab"><i></i><b></b></button>
+      <button id="ab-flash" class="ab"><i></i><b></b></button>
+      <button id="ab-shield" class="ab"><i></i><b></b></button>
+    </div>
+    <button class="fire r" aria-label="أطلق"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="#fff"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
+  </div>
+  <div id="dead" hidden><h2>💀 طحت!</h2><p id="deadBy"></p><p>ترجع بعد <b id="deadT"></b> ث</p><small>ارجع لمكان فريقك وأنت تنتظر</small></div>
+  <div id="board" hidden></div>
+</section>
+
+<section id="end" class="screen" hidden>
+  <div id="endBody"></div>
+  <div class="row"><button id="endAgain" class="btn hot big"></button><button id="endBack" class="btn big"></button></div>
+</section>
+
+<section id="help" class="screen" hidden>
+  <button id="helpBack" class="btn sm ghost">→ رجوع</button>
+  <h2>طريقة اللعب</h2>
+  <p>كل واحد معه جواله. الكاميرا تشوف الناس اللي قدامك، والنيشان بنص الشاشة. وجّه النيشان على واحد من الفريق الثاني واضغط زر الإطلاق 🔴. جواله يحس بالضربة وينقص دمه.</p>
+  <h3>قبل ما تبدأون</h3>
+  <ul>
+    <li><b>واحد يسوي غرفة</b> ويشارك الرمز أو الرابط أو كود QR، والباقين يدخلون.</li>
+    <li><b>كل واحد يسجّل لبسه 👕</b>: الكاميرا تقرأ لون لبسك عشان جوالات الباقين يعرفون إنه أنت. خل صاحبك يصوّرك بالكاميرا الخلفية، أو صوّر نفسك سيلفي.</li>
+    <li><b>أحلى شي</b> كل فريق يلبس لون واحد واضح (مثلاً الصقور أزرق والذيابة أحمر). لو لبسكم متشابه، اللعبة تنبهكم.</li>
+    <li>اختار سلاحك، والهوست يختار نوع الجولة ووقتها ويضغط «ابدأ».</li>
+  </ul>
+  <h3>الإصابة</h3>
+  <ul>
+    <li>🎯 <b>الراس</b>: الضربة دبل.</li>
+    <li>الجسم: ضربة عادية. اليدين والرجول: أقل شوي.</li>
+    <li>الإطار حول الشخص يقول لك مين هو: <span style="color:#ff3d5a">أحمر</span> لما تنشّن على خصم، <span style="color:#5cff8d">أخضر</span> لو هو من ربعك (ما تضره).</li>
+    <li>لو طحت 💀 تنتظر شوي وترجع، ومعك ٣ ثواني حماية. والدم يرجع لحاله إذا ما انصبت ٦ ثواني (إذا الهوست مشغّله).</li>
+  </ul>
+  <h3>الأسلحة</h3>
+  <ul>
+    <li>⚡ <b>رشّاش</b>: سريع، اضغط وخلك ضاغط. ٢٤ طلقة.</li>
+    <li>🎯 <b>قنّاص</b>: بطيء بس قوي، وطلقة الراس تطيّح على طول. فيه منظار 🔍 يقرّب لين ٣٫٥ مرات عشان البعيد.</li>
+    <li>💥 <b>شوزن</b>: نيشانه واسع، قوي مرة من قريب وضعيف من بعيد.</li>
+  </ul>
+  <h3>القدرات</h3>
+  <ul>
+    <li>🚀 <b>صاروخ</b>: ضربة قوية (٦٥) على اللي بالنيشان. كل ٣٠ ثانية.</li>
+    <li>✨ <b>فلاش</b>: يعمي اللي بالنيشان ٣ ثواني (شاشته تبيض). كل ٢٥ ثانية.</li>
+    <li>🛡️ <b>درع</b>: ما يجيك شي ٥ ثواني. كل ٣٥ ثانية.</li>
+  </ul>
+  <h3>🛸 التدريب لحالك</h3>
+  <p>درونات وهمية تطير حولك بالـ360 درجة. لف بجوالك ودوّرها، والأسهم على أطراف الشاشة تدلك. الدرون اللي يحمرّ بيطلق عليك، طيّحه قبل! العين بنص الدرون هي المكان الحساس. كل موجة أصعب من اللي قبلها.</p>
+  <h3>نصايح</h3>
+  <ul>
+    <li>الإضاءة الحلوة تفرق كثير. بالليل العبوا تحت إنارة.</li>
+    <li>اللعبة تشوف الناس من مترين لين ١٥ متر تقريباً، وبالمنظار أبعد.</li>
+    <li>كل ما كان الشخص باين أكثر بالكاميرا، كانت الإصابة أدق.</li>
+    <li>أول مرة تحتاج نت عشان تحمّل «عين الليزر» (حوالي ٢٠ ميغا)، وبعدها تنحفظ بجوالك.</li>
+  </ul>
+  <div class="safe">
+    <h3 style="color:#ff3d5a">⚠️ السلامة أول</h3>
+    <ul>
+      <li>العبوا بمكان مفتوح وآمن، بعيد عن الشوارع والدرج والمسابح.</li>
+      <li>لا توجّهون الجوال على ناس ما يلعبون معكم.</li>
+      <li>انتبهوا لبعض وأنتم تركضون وعيونكم على الشاشة.</li>
+    </ul>
+  </div>
+</section>
+
+<div id="loading" hidden></div>
+<div id="sheet" hidden></div>
+<div id="toast"></div>
+
+<script src="sfx.js"></script>
+<script src="vision.js"></script>
+<script src="net.js"></script>
+<script src="room.js"></script>
+<script src="train.js"></script>
+<script src="game.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
