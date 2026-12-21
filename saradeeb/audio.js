@@ -343,6 +343,7 @@ const SFX = {
 };
 
 // random pitch spread (±fraction) for sounds that repeat a lot
+SFX.special_brave = SFX.special_knight;          /* الدوّامة: نفس صوت الهجمة */
 const VARY = { hit: 0.08, crit: 0.05, kill: 0.09, coin: 0.012, arrow: 0.07, swing: 0.12, fire: 0.07, bolt: 0.06,
                hurt: 0.06, explode: 0.08, spawn: 0.1, potbreak: 0.08, heart: 0.015 };
 // min seconds between two plays of one name (default GAP)

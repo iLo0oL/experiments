@@ -94,7 +94,7 @@ function mkHero(slot, name, heroId, conn) {
   const h = { slot, name: name || '', hero: id, me: slot === sim.mySlot, conn: conn !== false, afk: false, afkT: 0,
     x: 0, y: 0, px: 0, py: 0, aim: 0, face: 1, anim: 'idle', animT: 0, hp: hd.hp, maxHp: hd.hp, down: false, reviveP: 0,
     protect: 0, flashT: 0, spT: 0, ready: false, emote: null, oasisT: 0, stats: { spCd: hd.sp.cd }, gold: 0, kills: 0,
-    revives: 0, healed: 0, shopping: false, buf: [], lastP: -9, atkT: 0, seen: false };
+    revives: 0, healed: 0, shopping: false, buf: [], lastP: -9, atkT: 0, seen: false, skin: 0 };
   place(h);
   return h;
 }
@@ -352,6 +352,9 @@ function special(aim) {
     const p = meteorSpot(aim);
     sim.telegraphs.push({ shape: 'circle', x: p.x, y: p.y, r: sp.r, t0: sim.lt, t1: sim.lt + sp.delay, hostile: false, now: sim.lt, local: true, meteor: true, mine: true });
     outEv.push([3, r1(p.x), r1(p.y), sp.r, sp.delay]);
+  } else if (h.hero === 'brave') {          /* دوّامة: ضربة لكل اللي حوله مع دفعة. الباقين يشوفونها من حدث القدرة */
+    for (const m of sim.monsters.slice()) if (hittable(m) && !m.pred && hyp(m.x - h.x, m.y - h.y) <= sp.r + m.r) strike(m, sp.dmg, { kb: true });
+    outEv.push([3]);
   } else {
     h.oasisT = sp.dur; my.oTick = 0;
     outEv.push([3]);
@@ -1365,12 +1368,12 @@ function setRoster(ro) {
     /* الخانة صارت للاعب ثاني (القديم طلع وما رجع): نبدأ له بطل جديد ببطله هو */
     if (h && !h.me && r.pid && h.pid && r.pid !== h.pid) { sim.fx.push({ type: 'leave', slot: s, name: h.name }); h = sim.players[s] = null; }
     if (!h) {
-      h = sim.players[s] = mkHero(s, r.name, r.hero, conn); h.pid = r.pid;
+      h = sim.players[s] = mkHero(s, r.name, r.hero, conn); h.pid = r.pid; h.skin = r.sk | 0;
       if (rosterInit) sim.fx.push({ type: 'join', slot: s, name: h.name });
       continue;
     }
     if (!h.pid) h.pid = r.pid;
-    h.name = r.name || h.name;
+    h.name = r.name || h.name; h.skin = r.sk | 0;
     if (!h.me && conn && !h.conn) sim.fx.push({ type: 'back', slot: s, name: h.name });
     h.conn = h.me ? true : conn;
     if (r.hero !== h.hero && D.heroes[r.hero] && (sim.phase === 'lobby' || sim.phase === 'over')) {

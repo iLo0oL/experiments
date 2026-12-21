@@ -7,7 +7,7 @@ const SRD = (globalThis.SRD = globalThis.SRD || {});
 const VER = 'srd1-5';
 
 /* ------------------------------------------------------------------ الأبطال */
-const heroIds = ['knight', 'archer', 'mage', 'healer'];
+const heroIds = ['knight', 'archer', 'mage', 'healer', 'brave'];
 const heroes = {
   knight: {
     name: 'الفارس', blurb: 'سيف ودرع، يدخل وسط المعمعة وما يهاب', sprite: 'knight', hp: 140, speed: 72,
@@ -33,7 +33,38 @@ const heroes = {
     atk: { kind: 'proj', proj: 'bolt', dmg: 12, speed: 210, cd: 0.30, range: 180, r: 3, homing: 2.4 },
     sp: { name: 'واحة', desc: 'هالة تعالجك أنت وربعك وتحرق الوحوش', cd: 12, dur: 5, r: 46, heal: 6, selfHeal: 3, dmg: 6, tick: 0.5, revive: 1.2 },
     bars: { hp: 3, dmg: 2, range: 4 }
+  },
+  /* البطل الخامس: مقفول لين تفتحه بالنقاط (lock = سعره) */
+  brave: {
+    name: 'الباسل', blurb: 'فاس ثقيل وضربة عريضة تمسح اللي قدامه', sprite: 'brave', hp: 120, speed: 72,
+    atk: { kind: 'arc', dmg: 40, cd: 0.6, range: 36, arc: 150, kb: 110 },
+    sp: { name: 'دوّامة', desc: 'يلف بفاسه ويضرب كل اللي حوله ويدفهم', cd: 6, r: 46, dmg: 75 },
+    armor: 0.85, lock: 250,
+    bars: { hp: 4, dmg: 5, range: 1 }
   }
+};
+/* أشكال الأبطال: تبديل ألوان بس (ما تقوّي البطل). رقم الشكل بالرسائل = موقعه + 1، و0 = الشكل الأصلي */
+const skins = {
+  knight: [
+    { name: 'ذهبي', cost: 120, map: { l: 'y', g: 'a', s: 'O', d: 'U', n: 'D' } },
+    { name: 'ليلي', cost: 300, map: { l: 's', g: 'd', s: 'n', w: 'l', d: 'n', n: 'k', a: 'p' } }
+  ],
+  archer: [
+    { name: 'ذهبي', cost: 120, map: { u: 'a', U: 'O', E: 'y', f: 'a', l: 'w' } },
+    { name: 'ليلي', cost: 300, map: { u: 'd', U: 'n', E: 'P', f: 'D', l: 'g', x: 's' } }
+  ],
+  mage: [
+    { name: 'ذهبي', cost: 120, map: { 2: 'a', u: 'y', U: 'a', o: 'w' } },
+    { name: 'ليلي', cost: 300, map: { 2: 'n', u: 'd', U: 'n', y: 'p', a: 'P', o: 'p' } }
+  ],
+  healer: [
+    { name: 'ذهبي', cost: 120, map: { w: 'y', l: 'a', u: 'O' } },
+    { name: 'ليلي', cost: 300, map: { w: 's', l: 'd', u: 'n', U: 'n', a: 'p', y: 'p', e: 'c' } }
+  ],
+  brave: [
+    { name: 'ذهبي', cost: 120, map: { g: 'y', s: 'a', u: 'a', U: 'O', l: 'y' } },
+    { name: 'ليلي', cost: 300, map: { g: 'd', s: 'n', u: 'n', x: 'g', o: 'l', O: 'g', l: 's' } }
+  ]
 };
 
 /* ------------------------------------------------------------------ الوحوش
@@ -243,6 +274,7 @@ const emotes = ['تعال!', 'شكراً', 'يلا', 'انتبه'];
 /* ------------------------------------------------------------------ القواعد (أرقام اللعب العامة) */
 const rules = {
   INTERP: 0.30, HERO_R: 5, MAX_ACTIVE: 40,
+  ptsDiff: [1, 1.5, 2],         /* نقاط الجولة = الموجة × هذا (حسب الصعوبة) */
   intro: 2.5, clear: 1.5, descend: 1.5, shop: 25, shopCap: 8, overHold: 1.0,
   budget: (w, n) => (10 + 6 * w + 0.4 * w * w) * (0.55 + 0.45 * n),
   window: w => Math.max(18, Math.min(45, 15 + 1.5 * w)),
@@ -337,7 +369,7 @@ const titles = [
   { id: 'alch', name: 'كيميائي', desc: 'كمّل التركيبات الست كلها', need: 6, get: p => keys(p.ach.combos) },
   { id: 'falconer', name: 'صقّار', desc: 'اشترِ الصقر من الدكان', need: 1, get: p => p.ach.falcon },
   { id: 'scholar', name: 'عالِم وحوش', desc: 'قابل كل الوحوش والزعماء', need: bookIds.length, get: p => bookIds.filter(id => id in p.book).length },
-  { id: 'allround', name: 'متعدد المواهب', desc: 'وصّل الموجة 10 بكل بطل', need: heroIds.length, get: p => heroIds.filter(h => (p.best.byHero[h] | 0) >= 10).length },
+  { id: 'allround', name: 'متعدد المواهب', desc: 'وصّل الموجة 10 بكل بطل', need: heroIds.filter(h => !heroes[h].lock).length, get: p => heroIds.filter(h => !heroes[h].lock && (p.best.byHero[h] | 0) >= 10).length },     /* الأبطال الأربعة الأساسيين، المقفول ما يدخل */
   { id: 'daily7', name: 'مداوم', desc: 'العب تحدي اليوم 7 أيام ورا بعض', need: 7, get: p => p.daily.top },
   { id: 'abyss', name: 'قاهر الظلام', desc: 'اقتل عين الهاوية', need: 1, get: p => p.book.voideye }
 ];
@@ -365,7 +397,7 @@ const str = {
   daily: 'تحدي اليوم: نفس السرداب لكل اللاعبين. ورّنا كم توصل!', dailyBest: 'أحسن رقم لك اليوم!', streak: 'سلسلتك: {n} أيام ورا بعض',
   title: 'لقب جديد: «{name}»', titles: 'انفتحت لك {n} ألقاب جديدة', titleHint: 'اختر لقبك من «أبطال الأسبوع» ثم «أنت»',
   joinedT: '{name} «{title}» دخل معكم',
-  specialReady: '{name} جاهزة', needGold: 'ذهبك ما يكفي', lobbyWait: 'ننتظر صاحب الغرفة يبدأ', best: 'رقم جديد!',
+  specialReady: '{name} جاهزة', needGold: 'ذهبك ما يكفي', needPts: 'نقاطك ما تكفي', gotSkin: 'انفتح الشكل «{name}»', gotHero: 'انفتح {name}!', lobbyWait: 'ننتظر صاحب الغرفة يبدأ', best: 'رقم جديد!',
   copied: 'انسخ الكود', shareText: 'تعال العب معي سراديب! الكود {code}'
 };
 /* Data.say('wave', {n: 3}) → 'الموجة 3' */
@@ -377,7 +409,7 @@ function say(key, vars) {
 }
 
 SRD.Data = {
-  VER, heroIds, heroes, monsters, monsterIds, bossIds, projKinds, hazardKinds, dropKinds,
+  VER, heroIds, heroes, skins, monsters, monsterIds, bossIds, projKinds, hazardKinds, dropKinds,
   upgradeIds, upgrades, themes, emotes, rules, diffs, champs, combos, events, bookIds, tips, titles, titleNo, titleName, str, say, ctxHero: null
 };
 })();
