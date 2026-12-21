@@ -344,7 +344,7 @@ function over(o) {
 /* صورة النتيجة: كرت مربع فيه الموجة والبطل، يتشارك كملف أو ينزل على الجهاز */
 function resultCard(o) {
   const W = 1080, cv = mk('canvas'); cv.width = cv.height = W;
-  const g = cv.getContext('2d'), px = 'Handjet, Tajawal, sans-serif', tx2 = 'Tajawal, sans-serif';
+  const g = cv.getContext('2d'), px = 'SrdPx, Handjet, Tajawal, sans-serif', tx2 = 'Tajawal, sans-serif';
   g.fillStyle = '#181425'; g.fillRect(0, 0, W, W);
   g.fillStyle = '#211d33';
   for (let r = 0; r * 60 < W; r++) for (let x = (r & 1 ? -60 : 0); x < W; x += 120) g.fillRect(x + 3, r * 60 + 3, 114, 54);
