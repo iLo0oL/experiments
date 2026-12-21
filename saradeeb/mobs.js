@@ -314,7 +314,21 @@ function doMove(hx, m, mv, t) {
       for (let i = 0; i < n; i++) if (!skip[i]) angles.push(a0 + i / n * 6.283);
       const t1 = hx.attack(m, 1, m.x, m.y, mv.windup, 0, 28);
       hx.shoot(m, mv.proj, m.x, m.y, t1, mv.r, mv.life, dmg, mv.speed, 28, angles);
+      /* حلقات زيادة ورا الأولى، كل وحدة ملفوفة نص خانة عشان فتحاتها تختلف */
+      for (let k = 1; k < (mv.waves || 1); k++) hx.shoot(m, mv.proj, m.x, m.y, t1 + mv.gap * k, mv.r, mv.life, dmg, mv.speed, 28, angles.map(a => a + k * 3.1416 / n));
       m.ringT = T;
+      windTo(m, t1, 'cast');
+      return true;
+    }
+    case 'spokes': {                 /* خطوط حول الزعيم، واحد منها مصوّب على البطل: خط تحذير ثم مقذوف سريع */
+      const angles = [], a0 = Math.atan2(dy, dx), n = mv.n;
+      let t1 = 0;
+      for (let i = 0; i < n; i++) {
+        const a = a0 + i / n * 6.283;
+        angles.push(a);
+        t1 = hx.attack(m, 2, m.x, m.y, mv.windup, 0, a, laneLen(hx.sim.map, m.x, m.y, a, mv.speed * mv.life, 2, true), 3, 0);
+      }
+      hx.shoot(m, mv.proj, m.x, m.y, t1, mv.r, mv.life, dmg, mv.speed, m.r, angles);
       windTo(m, t1, 'cast');
       return true;
     }
@@ -346,7 +360,13 @@ function doMove(hx, m, mv, t) {
       const ts = hx.targets;
       for (let i = 0; i < ts.length; i++) {
         const t1 = hx.attack(m, 1, ts[i].x, ts[i].y, mv.windup, 0, mv.r);
-        hx.hazard('fire', ts[i].x, ts[i].y, mv.r, t1, t1 + mv.dur, dmg, mv.tick);
+        hx.hazard(mv.haz || 'fire', ts[i].x, ts[i].y, mv.r, t1, t1 + mv.dur, dmg, mv.tick);
+      }
+      for (let i = 0; i < (mv.extra || 0); i++) {          /* برك زيادة حول بطل عشوائي تسكّر عليه الطريق */
+        const h = ts[(hx.rnd() * ts.length) | 0], ang = hx.rnd() * 6.283, dist = 40 + hx.rnd() * 34;
+        const x = h.x + Math.cos(ang) * dist, y = h.y + Math.sin(ang) * dist;
+        const t1 = hx.attack(m, 1, x, y, mv.windup + 0.2, 0, mv.r);
+        hx.hazard(mv.haz || 'fire', x, y, mv.r, t1, t1 + mv.dur, dmg, mv.tick);
       }
       return true;
     }

@@ -545,7 +545,8 @@ function fx(list) {
   }
 }
 /* ---------------------------------------------------------------- الجو: تعتيم الأطراف، ظلام المقبرة وبقع النور */
-const ATM = { ruins: ['36,18,44', 0.3, null], tomb: ['4,2,14', 0.4, 'rgba(6,4,20,0.42)'], lava: ['64,6,0', 0.4, null], crystal: ['6,12,64', 0.36, null] };
+const ATM = { ruins: ['36,18,44', 0.3, null], tomb: ['4,2,14', 0.4, 'rgba(6,4,20,0.42)'], lava: ['64,6,0', 0.4, null], crystal: ['6,12,64', 0.36, null],
+  swamp: ['2,26,14', 0.4, 'rgba(2,12,8,0.3)'], ice: ['30,60,110', 0.26, null], vault: ['56,26,0', 0.36, null], abyss: ['18,0,30', 0.46, 'rgba(10,0,18,0.46)'] };
 let vig = null, vigW = 0, vigH = 0, vigTheme = '', dark = null, dk = null;
 function light(c, x, y, R) { c.drawImage(lightSpr, x - vx0 - R, y - vy0 - R, R * 2, R * 2); }
 function atmosphere(g, sim, alpha) {
