@@ -77,6 +77,17 @@ function strip(name, slot, flash, outline, flip) {
   strips.set(key, c); return c;
 }
 
+/* رسمة جديدة من رسمة موجودة بتبديل الألوان (map: حرف → حرف)، للطوابق والوحوش اللي تتشارك نفس الشكل */
+function derive(name, src, map) {
+  const s = defs.get(src); if (!s) { errors.push(name + ': no source ' + src); return; }
+  def(name, { w: s.w, h: s.h, ax: s.ax, ay: s.ay, frames: s.frames.map(rows => rows.map(r => r.replace(/./g, ch => map[ch] || ch))) });
+}
+/* إطار كامل من نصه اليسار: كل سطر ينعكس على اليمين (للرسمات المتناظرة اللي تواجه اللاعب) */
+function mirror(half) {
+  const rows = typeof half === 'string' ? half.split('\n').map(r => r.trim()).filter(r => r.length) : half;
+  return rows.map(r => r + r.split('').reverse().join(''));
+}
+
 function missing(ctx, name, x, y) {
   if (!warned.has(name)) { warned.add(name); console.warn('Art: missing sprite ' + name); }
   ctx.fillStyle = '#ff00ff'; ctx.fillRect(Math.round(x) - 4, Math.round(y) - 8, 8, 8);
@@ -117,7 +128,7 @@ function url(name, frame, o) {
 }
 
 SRD.Art = {
-  PAL, SLOT, SLOT_NAME, errors, def, draw, canvas, url,
+  PAL, SLOT, SLOT_NAME, errors, def, derive, mirror, draw, canvas, url,
   get: n => { const s = defs.get(n); return s ? { w: s.w, h: s.h, n: s.n, ax: s.ax, ay: s.ay } : null; },
   has: n => defs.has(n), names: () => [...defs.keys()]
 };

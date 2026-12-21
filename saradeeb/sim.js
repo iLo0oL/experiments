@@ -19,7 +19,7 @@ const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 6.283185307;
 /* تشكيلة الموجة: ثابتة من (seed, wave, n) عشان الهوست الجديد يكمل من نفس الطابور */
 const CHAMP_NO = { bomber: 1, blob: 1, blobling: 1, pot: 1 };
 function buildWave(seed, w, n, diff) {
-  if (w > 0 && w % 5 === 0) return [[MID.indexOf(D.bossIds[((w / 5 - 1) | 0) % 4]), 0, 0]];
+  if (w > 0 && w % 5 === 0) return [[MID.indexOf(D.bossIds[((w / 5 - 1) | 0) % D.bossIds.length]), 0, 0]];
   const df = D.diffs[diff | 0] || D.diffs[0];
   const rnd = W.rng(W.mix(seed, w, n)), out = [], types = [];
   let budget = R.budget(w, n) * df.budget;
@@ -631,8 +631,10 @@ function setupMon(m) {
   if (ch && ch.size > 1.5) { m.r = Math.round(d.r * 1.3); m.cr = Math.min(m.r, 8); }
   const w = Math.max(1, sim.wave), wl = Math.min(w, R.lateFrom), late = w > R.lateFrom ? 1 + R.late * (w - R.lateFrom) : 1;
   if (m.boss) {
-    const cyc = Math.max(0, Math.floor((w / 5 - 1) / 4));
-    m.dmgMul = (1 + R.bossCycleDmg * cyc) * df.dmg; m.hpMul = Math.pow(sim.n, R.bossHpPow) * (1 + R.bossCycleHp * cyc) * df.hp;
+    /* كل لفة على الزعماء الثمانية تساوي دورتين من الحساب القديم. زعماء الأعماق (tier 1) أرقامهم الأساسية أصلاً بقوة الدورة الثانية */
+    const lap = Math.max(0, Math.floor((w / 5 - 1) / D.bossIds.length)), tier = d.tier | 0, cyc = lap * 2 + tier;
+    m.dmgMul = (1 + R.bossCycleDmg * cyc) / (1 + R.bossCycleDmg * tier) * df.dmg;
+    m.hpMul = Math.pow(sim.n, R.bossHpPow) * (1 + R.bossCycleHp * cyc) / (1 + R.bossCycleHp * tier) * df.hp;
   } else if (d.ai === 'none') { m.dmgMul = 1; m.hpMul = 1; }
   else {
     m.dmgMul = (1 + R.dmgWave * (wl - 1)) * late * (m.elite ? R.eliteDmg : 1) * df.dmg * (ch ? R.champDmg * ch.dmg : 1);
@@ -1456,7 +1458,7 @@ sim.exportMe = () => {
 };
 sim.importMe = o => { if (o && typeof o === 'object') pendingImport = o; };
 sim.upgrades = () => Object.assign({}, my.ups);
-sim._dbg = { H, G, my: () => my, hostile, hz, give: g => { sim.me.gold += g; }, kill, addMonster, strike, recalc };
+sim._dbg = { H, G, my: () => my, hostile, hz, give: g => { sim.me.gold += g; }, kill, addMonster, strike, recalc, buildWave, setMap };
 
 sim.me = sim.players[sim.mySlot] = mkHero(sim.mySlot, o.name || '', o.hero || 'knight', true);
 recalc();

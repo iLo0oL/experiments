@@ -4,7 +4,7 @@
 (() => {
 const SRD = (globalThis.SRD = globalThis.SRD || {});
 
-const VER = 'srd1-4';
+const VER = 'srd1-5';
 
 /* ------------------------------------------------------------------ الأبطال */
 const heroIds = ['knight', 'archer', 'mage', 'healer'];
@@ -65,6 +65,14 @@ const monsters = {
   shaman: { name: 'كاهن', sprite: 'shaman', r: 6, hp: 46, speed: 34, dmg: 0, gold: 6, cost: 6, minWave: 12, ai: 'shaman',
     attack: { kind: 'circle', windup: 0.8, r: 50, keepMin: 60, keepMax: 100, cd: 4, heal: 0.25, haste: 1.35, hasteDur: 3 } },
   pot: { name: 'جرّة', sprite: 'pot', r: 6, hp: 1, speed: 0, dmg: 0, gold: 0, cost: 0, minWave: 99, ai: 'none' },
+  /* وحوش الأعماق: تبدأ من الطابق الخامس (الموجة 21) */
+  spider: { name: 'عنكبوت', sprite: 'spider', r: 6, hp: 48, speed: 62, dmg: 12, gold: 4, cost: 4, minWave: 21, ai: 'charge',
+    attack: { kind: 'line', windup: 0.45, len: 90, w: 11, dur: 0.28, trig: 70, cd: 2.0 } },
+  shade: { name: 'طيف', sprite: 'shade', r: 5, hp: 40, speed: 40, dmg: 10, gold: 5, cost: 5, minWave: 26, ai: 'ranged', fly: true,
+    attack: { kind: 'proj', windup: 0.7, proj: 'curse', speed: 80, r: 3, life: 2.4, range: 140, keepMin: 60, keepMax: 100, cd: 3.2,
+      n: 5, spread: 0.42, blink: 50, blinkCd: 5, blinkMax: 110 } },
+  guard: { name: 'حارس الكنز', sprite: 'guard', r: 8, hp: 210, speed: 30, dmg: 22, gold: 9, cost: 9, minWave: 31, ai: 'melee',
+    attack: { kind: 'arc', windup: 0.65, range: 30, half: 1.25, trig: 21, cd: 1.6 } },
 
   /* الزعماء: attack = ضربة الجسم القريبة، script.moves = حركات بتوقيت، script.once = عتبات صحة تنحفظ كبتات في flags */
   scorpking: { name: 'ملك العقارب', sprite: 'scorpking', r: 13, hp: 900, speed: 38, dmg: 20, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true,
@@ -112,13 +120,73 @@ const monsters = {
         { at: 0.7, k: 'summon', type: 'skel', count: 2, perN: 1, also: 'scorp' },
         { at: 0.4, k: 'summon', type: 'mummy', count: 1, perN: 1, also: 'bomber' }
       ]
+    } },
+  /* زعماء الأعماق (الموجات 25 إلى 40). tier: 1 = قوتهم الأساسية محسوبة على الدورة الثانية، شوف setupMon */
+  spiderq: { name: 'ملكة العناكب', sprite: 'spiderq', r: 14, hp: 6000, speed: 42, dmg: 30, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true, tier: 1,
+    attack: { kind: 'arc', windup: 0.55, range: 42, half: 1.05, trig: 34, cd: 1.5 },
+    script: {
+      moves: [
+        { k: 'charge', cd: 6, first: 4, windup: 0.7, len: 190, w: 22, dur: 0.4, dmg: 36, min: 45 },
+        { k: 'pools', cd: 6.5, first: 3, windup: 0.9, r: 26, dur: 7, dmg: 9, tick: 0.5, haz: 'poison', extra: 2 },
+        { k: 'triple', cd: 3.2, first: 2.5, windup: 0.5, n: 5, spread: 0.2, speed: 120, dmg: 20, proj: 'poison', r: 4, life: 2.4, range: 220 },
+        { k: 'summon', cd: 13, first: 8, type: 'spider', count: 1, perN: 1, max: 6 }
+      ],
+      once: [
+        { at: 0.5, k: 'summon', type: 'spider', count: 3, perN: 1 },
+        { at: 0.25, k: 'enrage', speed: 1.3, cd: 0.75 }
+      ]
+    } },
+  frost: { name: 'مارد الثلج', sprite: 'frost', r: 14, hp: 11000, speed: 30, dmg: 34, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true, tier: 1,
+    attack: { kind: 'circle', windup: 0.7, r: 38, trig: 27, cd: 2.0 },
+    script: {
+      moves: [
+        { k: 'ring', cd: 6, first: 4, windup: 0.8, n: 16, waves: 2, gap: 0.55, speed: 80, dmg: 22, proj: 'ice', r: 4, life: 3.8 },
+        { k: 'slams', cd: 4, first: 2.5, windup: 0.9, r: 22, dmg: 34, extra: 4 },
+        { k: 'spokes', cd: 7.5, first: 6, windup: 0.9, n: 6, speed: 170, dmg: 26, proj: 'ice', r: 4, life: 1.6 },
+        { k: 'charge', cd: 9, first: 8, windup: 1.0, len: 190, w: 30, dur: 0.5, dmg: 44, min: 50 }
+      ],
+      once: [
+        { at: 0.6, k: 'summon', type: 'wisp', count: 1, perN: 1 },
+        { at: 0.3, k: 'enrage', speed: 1.3, cd: 0.7 }
+      ]
+    } },
+  mimic: { name: 'الصندوق الحيّ', sprite: 'mimic', r: 14, hp: 16500, speed: 34, dmg: 38, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true, tier: 1,
+    attack: { kind: 'arc', windup: 0.5, range: 44, half: 1.2, trig: 34, cd: 1.4 },
+    script: {
+      moves: [
+        { k: 'charge', cd: 4.5, first: 3, windup: 0.6, len: 150, w: 28, dur: 0.35, dmg: 46, min: 40 },
+        { k: 'stream', cd: 10, first: 5, windup: 0.7, dur: 3.2, every: 0.26, arms: 5, rot: 0.2, speed: 92, dmg: 18, proj: 'coin', r: 4, life: 3.4 },
+        { k: 'tele', cd: 8, first: 7, min: 60, max: 110 },
+        { k: 'summon', cd: 16, first: 10, type: 'guard', count: 0, perN: 1, max: 3 }
+      ],
+      once: [
+        { at: 0.65, k: 'summon', type: 'bomber', count: 2, perN: 1 },
+        { at: 0.35, k: 'enrage', speed: 1.35, cd: 0.7 }
+      ]
+    } },
+  voideye: { name: 'عين الهاوية', sprite: 'voideye', r: 14, hp: 25000, speed: 36, dmg: 44, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true, tier: 1, fly: true,
+    attack: { kind: 'circle', windup: 0.6, r: 40, trig: 26, cd: 1.8 },
+    script: {
+      moves: [
+        { k: 'tele', cd: 7, first: 5, min: 70, max: 130 },
+        { k: 'stream', cd: 9, first: 4, windup: 0.7, dur: 4, every: 0.28, arms: 6, rot: 0.17, speed: 90, dmg: 20, proj: 'curse', r: 4, life: 3.6 },
+        { k: 'spokes', cd: 5.5, first: 3, windup: 0.8, n: 8, speed: 180, dmg: 28, proj: 'fire', r: 4, life: 1.6 },
+        { k: 'pools', cd: 6, first: 6, windup: 0.9, r: 24, dur: 6, dmg: 11, tick: 0.5, extra: 1 },
+        { k: 'ring', cd: 7, first: 8, windup: 0.7, n: 18, gaps: 2, gapW: 3, waves: 2, gap: 0.6, speed: 84, dmg: 24, proj: 'curse', r: 4, life: 3.6 }
+      ],
+      once: [
+        { at: 0.7, k: 'summon', type: 'shade', count: 1, perN: 1 },
+        { at: 0.45, k: 'summon', type: 'wisp', count: 1, perN: 1, also: 'shade' },
+        { at: 0.25, k: 'enrage', speed: 1.3, cd: 0.7 }
+      ]
     } }
 };
-const bossIds = ['scorpking', 'pharaoh', 'ifrit', 'golem'];
+/* الترتيب = ترتيب الظهور: زعيم كل خمس موجات، وبعد الثامن ترجع الدورة من الأول */
+const bossIds = ['scorpking', 'pharaoh', 'ifrit', 'golem', 'spiderq', 'frost', 'mimic', 'voideye'];
 /* ترتيب ثابت للأنواع: رقم النوع في الرسائل = موقعه هنا. لا تغيّر الترتيب بدون تغيير VER */
 const monsterIds = ['scarab', 'skel', 'bonebow', 'bat', 'mummy', 'scorp', 'wisp', 'bomber', 'blob', 'blobling', 'shaman', 'pot',
-  'scorpking', 'pharaoh', 'ifrit', 'golem'];
-const projKinds = ['arrow', 'fireball', 'bolt', 'bone', 'poison', 'fire', 'rock', 'curse'];
+  'scorpking', 'pharaoh', 'ifrit', 'golem', 'spider', 'shade', 'guard', 'spiderq', 'frost', 'mimic', 'voideye'];
+const projKinds = ['arrow', 'fireball', 'bolt', 'bone', 'poison', 'fire', 'rock', 'curse', 'ice', 'coin'];
 const hazardKinds = ['fire', 'poison', 'oasis'];
 const dropKinds = ['coin', 'gem', 'heart'];
 
@@ -166,7 +234,9 @@ for (const id of upgradeIds) {
 
 const themes = [
   { id: 'ruins', name: 'أطلال الرمل' }, { id: 'tomb', name: 'المقبرة' },
-  { id: 'lava', name: 'مغارة النار' }, { id: 'crystal', name: 'كهف البلّور' }
+  { id: 'lava', name: 'مغارة النار' }, { id: 'crystal', name: 'كهف البلّور' },
+  { id: 'swamp', name: 'المستنقع' }, { id: 'ice', name: 'مغارة الثلج' },
+  { id: 'vault', name: 'بيت الكنز' }, { id: 'abyss', name: 'قلب الظلام' }
 ];
 const emotes = ['تعال!', 'شكراً', 'يلا', 'انتبه'];
 
@@ -239,7 +309,14 @@ const tips = {
   scorpking: 'اطلع من خط اندفاعه، ومرّ بين كرات السم',
   pharaoh: 'ابعد عن الدوائر اللي تطلع تحتك، واقتل هياكله بسرعة',
   ifrit: 'لا توقف على برك النار، وهو ينتقل قبل ما يرمي',
-  golem: 'حلقة الصخور فيها فتحتين، اطلع منها'
+  golem: 'حلقة الصخور فيها فتحتين، اطلع منها',
+  spider: 'ينطّ عليك بخط قصير، تحرك بالعرض أول ما يوقف',
+  shade: 'يرمي خمس لعنات بطيئة، مرّ بينها واقرب منه',
+  guard: 'صحته كثيرة وضربته قوس عريض، اضربه من وراه',
+  spiderq: 'لا توقف على برك السم، واقتل عناكبها قبل ما تكثر',
+  frost: 'حلقتين ورا بعض، اطلع من الأولى واستعد للثانية',
+  mimic: 'ينطّ عليك كثير، خلك تتحرك ولا توقف بخط مستقيم قدامه',
+  voideye: 'ينتقل ويرمي خطوط نار من حوله، وقف بين خطين'
 };
 
 /* ------------------------------------------------------------------ الألقاب: كل لقب ينفتح بإنجاز.
@@ -261,7 +338,8 @@ const titles = [
   { id: 'falconer', name: 'صقّار', desc: 'اشترِ الصقر من الدكان', need: 1, get: p => p.ach.falcon },
   { id: 'scholar', name: 'عالِم وحوش', desc: 'قابل كل الوحوش والزعماء', need: bookIds.length, get: p => bookIds.filter(id => id in p.book).length },
   { id: 'allround', name: 'متعدد المواهب', desc: 'وصّل الموجة 10 بكل بطل', need: heroIds.length, get: p => heroIds.filter(h => (p.best.byHero[h] | 0) >= 10).length },
-  { id: 'daily7', name: 'مداوم', desc: 'العب تحدي اليوم 7 أيام ورا بعض', need: 7, get: p => p.daily.top }
+  { id: 'daily7', name: 'مداوم', desc: 'العب تحدي اليوم 7 أيام ورا بعض', need: 7, get: p => p.daily.top },
+  { id: 'abyss', name: 'قاهر الظلام', desc: 'اقتل عين الهاوية', need: 1, get: p => p.book.voideye }
 ];
 const titleNo = id => titles.findIndex(t => t.id === id) + 1;      /* اسم اللقب → رقمه بالرسائل */
 const titleName = n => { const t = titles[(n | 0) - 1]; return t ? t.name : ''; };

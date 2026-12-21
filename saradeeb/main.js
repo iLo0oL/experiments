@@ -321,7 +321,7 @@ function onFx(list) {
   for (const f of list) {
     switch (f.type) {
       case 'wave':
-        if (f.boss) { const b = D.monsters[D.bossIds[((f.n / 5 - 1) | 0) % 4]]; UI.banner(say('boss'), say('bossSub', { name: b ? b.name : '' }), 'boss'); buzz(180); }
+        if (f.boss) { const b = D.monsters[D.bossIds[((f.n / 5 - 1) | 0) % D.bossIds.length]]; UI.banner(say('boss'), say('bossSub', { name: b ? b.name : '' }), 'boss'); buzz(180); }
         else UI.banner(say('wave', { n: f.n }), say('waveSub'), 'wave');
         break;
       case 'clear': UI.banner(say(solo ? 'clearSolo' : 'clear', { n: f.n }), '', 'good'); break;

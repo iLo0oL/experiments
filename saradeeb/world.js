@@ -12,7 +12,7 @@ const SRD = (globalThis.SRD = globalThis.SRD || {});
 
 const MW = 44, MH = 32, TS = 16;
 const T = { FLOOR: 0, WALL: 1, PILLAR: 2, PIT: 3, LAVA: 4, SPIKES: 5 };
-const THEMES = ['ruins', 'tomb', 'lava', 'crystal'];
+const THEMES = ['ruins', 'tomb', 'lava', 'crystal', 'swamp', 'ice', 'vault', 'abyss'];
 const UNREACH = 0xFFFF;
 /* جداول الحجب: المشي، الطيران، الرمي */
 const WALK = new Uint8Array([0, 1, 1, 1, 1, 0]);
@@ -217,13 +217,17 @@ const RECIPE = {
   ruins:   { pillar: [8, 11], stub: [4, 6], pit: [1, 3], spikes: [2, 4], torch: 7 },
   tomb:    { pillar: [4, 6], stub: [8, 11], pit: [1, 2], spikes: [3, 5], torch: 4 },
   lava:    { pillar: [4, 6], stub: [3, 5], pool: [5, 7], spikes: [1, 3], torch: 8 },
-  crystal: { pillar: [10, 14], stub: [2, 3], pit: [2, 4], spikes: [3, 5], torch: 9 }
+  crystal: { pillar: [10, 14], stub: [2, 3], pit: [2, 4], spikes: [3, 5], torch: 9 },
+  swamp:   { pillar: [5, 7], stub: [4, 6], pool: [6, 8], spikes: [2, 3], torch: 6 },
+  ice:     { pillar: [6, 9], stub: [5, 7], pit: [3, 5], spikes: [4, 6], torch: 6 },
+  vault:   { pillar: [9, 12], stub: [6, 8], pit: [1, 2], spikes: [5, 7], torch: 9 },
+  abyss:   { pillar: [5, 7], stub: [3, 5], pit: [5, 7], spikes: [3, 5], torch: 5 }
 };
 const STAMP_TILE = { pillar: T.PILLAR, stub: T.WALL, pit: T.PIT, pool: T.LAVA, spikes: T.SPIKES };
 
 function generate(seed, depth) {
   seed = seed >>> 0; depth = Math.max(1, depth | 0);
-  const theme = THEMES[(depth - 1) % 4];
+  const theme = THEMES[(depth - 1) % THEMES.length];
   const r = rng(mix(seed, depth, 0x51ED));
   const w = MW, h = MH, t = new Uint8Array(w * h), deco = new Uint8Array(w * h);
   const at = (x, y) => t[y * w + x];
