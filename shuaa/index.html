@@ -116,7 +116,7 @@ repeating-linear-gradient(0deg,transparent 0 31px,rgba(45,226,230,.05) 31px 32px
 .lowhp #hurt{animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.55}}
 #blind{position:absolute;inset:0;pointer-events:none!important;opacity:0;background:#fff}
-.htop{position:absolute;top:calc(8px + var(--st));left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:rgba(5,8,16,.62);border:1px solid rgba(45,226,230,.3);border-radius:14px;padding:6px 12px;font-weight:800;white-space:nowrap;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.htop{position:absolute;top:calc(8px + var(--st));left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:rgba(5,8,16,.62);border:1px solid rgba(45,226,230,.3);border-radius:14px;padding:6px 12px;font-weight:800;white-space:nowrap}
 .htop .tmr{font-size:20px;color:var(--cy);min-width:52px;text-align:center}
 .hurry .htop .tmr{color:var(--rd);animation:pulse .8s infinite}
 .htop .sc{font-size:16px}
@@ -128,6 +128,7 @@ repeating-linear-gradient(0deg,transparent 0 31px,rgba(45,226,230,.05) 31px 32px
 .hp b{position:absolute;inset:0;text-align:center;font-size:13px;line-height:20px;text-shadow:0 1px 2px #000}
 .hstat span{font-size:13px;font-weight:800;background:rgba(5,8,16,.6);border-radius:8px;padding:2px 7px}
 .hstat span:empty{display:none}
+#hPeople{pointer-events:auto;cursor:pointer;max-width:62vw;text-align:end}
 #play .corner{top:calc(10px + var(--st))}
 #feed{position:absolute;top:calc(58px + var(--st));left:calc(10px + var(--sl));display:flex;flex-direction:column;gap:4px;align-items:flex-start;pointer-events:none!important;max-width:55vw}
 #feed div{background:rgba(5,8,16,.65);border-radius:8px;padding:3px 8px;font-size:13px;transition:opacity .5s}
@@ -155,7 +156,7 @@ repeating-linear-gradient(0deg,transparent 0 31px,rgba(45,226,230,.05) 31px 32px
 .ab.cool i{opacity:.3}
 body[data-kind=train] #ab-flash i::after{content:""}
 .scoped .htop,.scoped #feed{opacity:.5}
-#dead{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(40,0,10,.55);text-align:center;backdrop-filter:grayscale(1);-webkit-backdrop-filter:grayscale(1);pointer-events:none!important}
+#dead{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(40,0,10,.72);text-align:center;pointer-events:none!important}
 #dead h2{font-size:46px;margin:0}
 #dead p{font-size:18px;margin:6px 0}
 #dead b{font-size:28px;color:var(--ye)}
@@ -318,7 +319,7 @@ body[data-screen=play] #toast{bottom:auto;top:calc(96px + var(--st))}
   <ul>
     <li>🎯 <b>الراس</b>: الضربة دبل.</li>
     <li>الجسم: ضربة عادية. اليدين والرجول: أقل شوي.</li>
-    <li>الإطار حول الشخص يقول لك مين هو: <span style="color:#ff3d5a">أحمر</span> لما تنشّن على خصم، <span style="color:#5cff8d">أخضر</span> لو هو من ربعك (ما تضره).</li>
+    <li>الإطار حول الشخص يقول لك مين هو: <span style="color:#ff3d5a">أحمر</span> لما تنشّن على خصم، <span style="color:#5cff8d">أخضر</span> لو هو من ربعك (ما تضره)، و<span style="color:#ffd23f">أصفر «مو لاعب؟»</span> لو لبسه ما يطابق أحد من اللاعبين (الطلقة عليه ما تنحسب).</li>
     <li>لو طحت 💀 تنتظر شوي وترجع، ومعك ٣ ثواني حماية. والدم يرجع لحاله إذا ما انصبت ٦ ثواني (إذا الهوست مشغّله).</li>
   </ul>
   <h3>الأسلحة</h3>
@@ -338,7 +339,10 @@ body[data-screen=play] #toast{bottom:auto;top:calc(96px + var(--st))}
   <h3>نصايح</h3>
   <ul>
     <li>الإضاءة الحلوة تفرق كثير. بالليل العبوا تحت إنارة.</li>
-    <li>اللعبة تشوف الناس من مترين لين ١٥ متر تقريباً، وبالمنظار أبعد.</li>
+    <li>اللعبة تلقط الشخص القريب (لين ٥ أمتار تقريباً) بأي مكان بالشاشة. والأبعد من كذا (لين ١٠ أمتار تقريباً) لازم يكون قريب من النيشان بنص الشاشة. وبمنظار القنّاص أبعد.</li>
+    <li>لو طلع على صاحبك «مو لاعب؟»: خله يعيد تسجيل لبسه بنفس مكان اللعب وإضاءته، وأحسن شي أحد يصوّره بالكاميرا الخلفية. ولو ما ضبطت، الهوست يقدر يقفل «تحقق اللبس» من الغرفة، ووقتها أي شخص بالنيشان ينحسب.</li>
+    <li>اللبس السادة الملوّن (أحمر، أزرق، أخضر، أصفر) أسهل شي تعرفه اللعبة. الأبيض والأسود والرمادي تتلخبط مع بعض إذا تغيّرت الإضاءة.</li>
+    <li>لو اللعبة ثقيلة أو فيها شي غريب: اضغط على 👁️ فوق وقت اللعب، تطلع لك سرعة العين ونسبة تطابق اللبس فوق كل شخص.</li>
     <li>رمز الغرفة اللي يبدأ بـ <b>1</b> يعني إنها على سيرفرنا الخاص (الأسرع والأثبت). لو بدأ برقم ثاني فسيرفرنا ما رد وقتها واستخدمنا سيرفر عام احتياطي: يشتغل عادي بس ممكن يبطي. فوق بشاشة الغرفة مكتوب وين أنتم متصلين.</li>
     <li>كل ما كان الشخص باين أكثر بالكاميرا، كانت الإصابة أدق.</li>
     <li>أول مرة تحتاج نت عشان تحمّل «عين الليزر» (حوالي ٢٠ ميغا)، وبعدها تنحفظ بجوالك.</li>

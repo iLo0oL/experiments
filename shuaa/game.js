@@ -39,7 +39,7 @@ const Cam = {
       Cam.err = e && e.name === 'NotAllowedError' ? 'denied' : 'nocam';
       Cam.stream = null; return false;
     }
-    Cam.facing = facing; Cam.err = '';
+    Cam.facing = facing; Cam.err = ''; Cam.lastCt = -1; Cam.moves = false; Cam.lastMove = performance.now();
     const v = Cam.video || (Cam.video = $('#cam'));
     v.srcObject = Cam.stream;
     v.classList.toggle('mirror', facing === 'user');
@@ -52,6 +52,22 @@ const Cam = {
     if (Cam.stream) for (const t of Cam.stream.getTracks()) try { t.stop(); } catch (e) {}
     Cam.stream = null; Cam.facing = '';
     if (Cam.video) { Cam.video.srcObject = null; }
+  },
+  /* حارس الكاميرا: الآيفون أحياناً يوقف الفيديو (مكالمة، طلعة من الصفحة، إذن). نرجّعه لحاله */
+  check(t) {
+    const v = Cam.video; if (!Cam.stream || !v || Cam.restarting || document.visibilityState !== 'visible') return;
+    const tr = Cam.stream.getVideoTracks()[0];
+    const ct = v.currentTime;
+    if (ct !== Cam.lastCt) { if (Cam.lastCt !== undefined && Cam.lastCt !== -1) Cam.moves = true; Cam.lastCt = ct; Cam.lastMove = t; }
+    const dead = !tr || tr.readyState !== 'live';
+    const stuck = Cam.moves && t - Cam.lastMove > 3000 && (Cam.revives || 0) < 3;
+    if (dead || stuck) {
+      Cam.restarting = true; if (stuck) Cam.revives = (Cam.revives || 0) + 1;
+      const f = Cam.facing || 'environment'; Cam.stop();
+      Cam.start(f).catch(() => {}).then(() => { Cam.restarting = false; Cam.lastMove = performance.now(); });
+      return;
+    }
+    if (v.paused) v.play().catch(() => {});
   },
   /* الجزء الظاهر من الفيديو على شاشة W×H (مثل object-fit: cover) مع التقريب */
   crop(W, H, zoom) {
@@ -66,6 +82,8 @@ const Cam = {
 const G = {
   kind: '', running: false, raf: 0, last: 0, W: 0, H: 0, dpr: 1, F: 600, zoom: 1, zi: 0,
   tracker: new Vn.Tracker(), tracks: [], lastDet: 0, detEvery: 50, lastId: 0, aim: null, drone: null,
+  view: 'full', miss: 0, detC: null, dctxC: null,
+  learn: new Map(), dbg: false, dprCap: 2, drawMs: 0, slowN: 0, lastTune: 0, lastCamCheck: 0, hintAt: 0,
   det: null, dctx: null, cv: null, ctx: null,
   fx: { beams: [], parts: [], texts: [], rings: [], rockets: [] },
   P: null, firing: false, pressed: false, recoil: 0, marker: 0, markerHead: false, hurtA: 0, shake: 0,
@@ -98,9 +116,12 @@ function isFriend(p) { return !!(p && teams() && me() && p.t === me().t); }
 function candidates() {
   if (!G.room) return [];
   const out = [];
-  for (const p of G.room.players.values()) if (p.on) out.push({ id: p.id, sig: p.sig });
+  /* أنا مستحيل أكون قدام كاميرتي، فما أدخل بالمقارنة */
+  for (const p of G.room.players.values()) if (p.on && !p.me) out.push({ id: p.id, sig: p.sig, learn: G.learn.get(p.id) || null });
   return out;
 }
+/* الهوست يقدر يقفل «التحقق من اللبس» من الغرفة: وقتها أي شخص ينحسب للأقرب له */
+const idOpts = () => ({ loose: !!(G.rules && G.rules.strict === 0) });
 const nameOf = id => { if (!G.room) return '؟'; const p = G.room.player(id); return p ? p.name : '؟'; };
 
 /* ------------------------------------------------------------ البداية والنهاية */
@@ -109,6 +130,7 @@ function setup() {
   Cam.video = $('#cam');
   G.cv = $('#fx'); G.ctx = G.cv.getContext('2d');
   G.det = document.createElement('canvas'); G.dctx = G.det.getContext('2d', { willReadFrequently: true });
+  G.detC = document.createElement('canvas'); G.detC.width = G.detC.height = 448; G.dctxC = G.detC.getContext('2d', { willReadFrequently: true });
   const fireDown = e => { e.preventDefault(); Sfx.unlock(); G.firing = true; G.pressed = true; };
   const fireUp = e => { if (e) e.preventDefault(); G.firing = false; };
   for (const b of document.querySelectorAll('.fire')) {
@@ -121,6 +143,8 @@ function setup() {
   for (const k of Object.keys(ABIL)) $('#ab-' + k).addEventListener('click', () => useAbility(k));
   $('#btnExit').addEventListener('click', () => { if (G.onExit) G.onExit(); });
   $('#hTop').addEventListener('click', () => toggleBoard());
+  /* ضغطة على العين تطلّع أرقام السرعة ونسبة تطابق اللبس (للتشخيص) */
+  $('#hPeople').addEventListener('click', () => { G.dbg = !G.dbg; Sfx.play('tap'); });
   $('#board').addEventListener('click', () => toggleBoard(false));
   /* السحب للف بالتدريب لما ما فيه حساس */
   let drag = null;
@@ -146,7 +170,9 @@ async function begin(kind, o) {
   G.P.protUntil = now() + 3000;
   G.fx = { beams: [], parts: [], texts: [], rings: [], rockets: [] };
   G.feed = []; G.ended = false; G.zi = 0; G.zoom = 1; G.cdSaid = -1; G.hudCache = {}; G.aim = null; G.drone = null;
-  G.tracker.clear(); G.tracks = [];
+  G.tracker.clear(); G.tracks = []; G.learn.clear(); G.hintAt = 0; G.view = 'full'; G.miss = 0;
+  /* كم شخص نتابع: الخصوم + واحد احتياط (لين ٤). بالتدريب واحد يكفي */
+  Vn.want(kind === 'online' ? clamp(candidates().length + 1, 2, 4) : 1);
   document.body.dataset.kind = kind;
   $('#feed').innerHTML = ''; $('#board').hidden = true; $('#dead').hidden = true;
   applyZoom();
@@ -172,7 +198,7 @@ function sendState() { if (G.room) { G.room.sendState(); G.lastStateSent = now()
 
 /* ------------------------------------------------------------ المقاس */
 function resize() {
-  const W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  const W = innerWidth, H = innerHeight, dpr = Math.min(G.dprCap, devicePixelRatio || 1);
   if (W === G.W && H === G.H && dpr === G.dpr) return;
   G.W = W; G.H = H; G.dpr = dpr;
   G.cv.width = Math.round(W * dpr); G.cv.height = Math.round(H * dpr);
@@ -187,7 +213,7 @@ function applyZoom() {
   if (Cam.video) Cam.video.style.transform = (Cam.facing === 'user' ? 'scaleX(-1) ' : '') + 'scale(' + G.zoom + ')';
   document.body.classList.toggle('scoped', G.zoom > 1 && G.P && G.P.w === 'sniper');
   const b = $('#btnZoom'); if (b) { b.hidden = zs.length < 2; b.textContent = G.zoom > 1 ? '×' + G.zoom : '🔍'; }
-  G.tracker.clear(); G.tracks = [];
+  G.tracker.clear(); G.tracks = []; G.view = 'full'; G.miss = 0;
   focal();
 }
 function cycleZoom() { const zs = wpn().zooms; if (zs.length < 2) return; G.zi = (G.zi + 1) % zs.length; Sfx.play('tap'); applyZoom(); }
@@ -198,35 +224,79 @@ function frame() {
   G.raf = requestAnimationFrame(frame);
   const t = now(), dt = Math.min(0.05, (t - G.last) / 1000); G.last = t;
   resize();
+  if (t - G.lastCamCheck > 700) { G.lastCamCheck = t; Cam.check(t); }
   try { detectStep(t); } catch (e) { console.error(e); }
   logic(t, dt);
+  const d0 = now();
   draw(t, dt);
   hud(t);
+  /* لو الرسم نفسه ثقيل على الجهاز، ننزّل دقة لوحة المؤثرات (الكاميرا تبقى بدقتها) */
+  const dm = now() - d0;
+  G.drawMs = G.drawMs ? G.drawMs * 0.9 + dm * 0.1 : dm;
+  if (G.drawMs > 14) { if (++G.slowN > 90 && G.dprCap > 1) { G.dprCap = Math.max(1, G.dprCap - 0.5); G.slowN = 0; G.drawMs = 0; } } else G.slowN = 0;
 }
 
+/* «نظرة» العين: نموذج التعرّف يصغّر الصورة لمربع صغير، فالشخص البعيد يضيع فيه.
+   • full: الشاشة كلها. تشوف القريبين (لين ٥ أمتار تقريباً) وبأي مكان بالشاشة.
+   • center: مربع النص بس (حول النيشان) وبتفاصيل أكثر. تشوف أبعد بمرتين تقريباً.
+   لما ما فيه أحد نبدّل بينهم، ولما نلقى أحد نثبت على النظرة اللي تناسب حجمه. */
+function roiOf(view) {
+  if (view !== 'center') return { x: 0, y: 0, w: 1, h: 1 };
+  const side = Math.min(G.W, G.H);
+  return { x: (G.W - side) / 2 / G.W, y: (G.H - side) / 2 / G.H, w: side / G.W, h: side / G.H };
+}
+function pickView(geoms) {
+  const long = Math.max(G.W, G.H), side = Math.min(G.W, G.H);
+  if (!geoms.length) {
+    if (++G.miss >= (G.view === 'full' ? 3 : 5)) { G.view = G.view === 'full' ? 'center' : 'full'; G.miss = 0; }
+    return;
+  }
+  G.miss = 0;
+  let big = 0; for (const g of geoms) big = Math.max(big, g.box.y1 - g.box.y0);
+  if (G.view === 'full') {
+    const r = roiOf('center'), inMid = g => g.cx > r.x * G.W && g.cx < (r.x + r.w) * G.W && g.cy > r.y * G.H && g.cy < (r.y + r.h) * G.H;
+    if (big / long < 0.3 && geoms.every(inMid)) G.view = 'center';          /* كلهم صغار وبالنص: نقرّب النظرة */
+  } else if (big / side > 0.8) G.view = 'full';                               /* قرّب مرة: نرجع للشاشة كلها */
+}
 function detectStep(t) {
   if (Vn.state !== 'ready' || !Cam.ready()) { if (G.tracks.length) { G.tracks = []; G.tracker.clear(); } return; }
   if (t - G.lastDet < G.detEvery) return;
   G.lastDet = t;
-  const c = Cam.crop(G.W, G.H, G.zoom), d = G.det;
-  G.dctx.drawImage(Cam.video, c.sx, c.sy, c.sw, c.sh, 0, 0, d.width, d.height);
+  const c = Cam.crop(G.W, G.H, G.zoom), roi = roiOf(G.view), mid = G.view === 'center';
+  const d = mid ? G.detC : G.det, dc = mid ? G.dctxC : G.dctx;
+  dc.drawImage(Cam.video, c.sx + roi.x * c.sw, c.sy + roi.y * c.sh, roi.w * c.sw, roi.h * c.sh, 0, 0, d.width, d.height);
   const poses = Vn.detect(d);
-  G.detEvery = clamp(Vn.ms * 1.3, 33, 180);
+  G.detEvery = Vn.gap();
+  if (t - G.lastTune > 1000) { G.lastTune = t; Vn.tune(); }
   const geoms = [];
-  for (const lm of poses) { const g = Vn.geom(lm, G.W, G.H); if (g) { g.lm = lm; geoms.push(g); } }
-  G.tracks = G.tracker.update(geoms, t);
-  if (G.kind === 'online' && G.tracks.length && t - G.lastId > 280) { G.lastId = t; identify(); }
+  for (const lm of poses) {
+    /* النقاط نسبةً لصورة الفحص. نحوّلها لمكانها بالشاشة للرسم والإصابة، ونحتفظ بالأصل لقراءة لون اللبس */
+    const onScreen = mid ? lm.map(p => ({ x: roi.x + p.x * roi.w, y: roi.y + p.y * roi.h, v: p.v })) : lm;
+    const g = Vn.geom(onScreen, G.W, G.H);
+    if (g) { g.lm = lm; g.src = d; g.sctx = dc; geoms.push(g); }
+  }
+  G.tracks = G.tracker.update(geoms, t, Math.max(250, G.detEvery * 2.2));
+  pickView(geoms);
+  /* الشخص الجديد نتعرف عليه على طول، والباقين كل شوي */
+  if (G.kind === 'online' && G.tracks.length && (t - G.lastId > 280 || G.tracks.some(x => !x.stale && !x.sig))) { G.lastId = t; identify(); }
 }
 function identify() {
   const cands = candidates();
   if (!cands.length) return;
   let img = null;
+  const o = idOpts();
   for (const tr of G.tracks) {
-    if (tr.stale) continue;
-    if (!img) img = G.dctx.getImageData(0, 0, G.det.width, G.det.height);
-    const gd = Vn.geom(tr.g.lm, G.det.width, G.det.height);
+    if (tr.stale || !tr.g.src) continue;
+    if (!img) img = tr.g.sctx.getImageData(0, 0, tr.g.src.width, tr.g.src.height);
+    const gd = Vn.geom(tr.g.lm, tr.g.src.width, tr.g.src.height);
     const s = Vn.signature(img, gd);
-    if (s) Vn.vote(tr, s.h, cands); else Vn.pickIdent(tr, cands);
+    if (!s) { Vn.pickIdent(tr, cands, o); continue; }
+    Vn.vote(tr, s.h, cands, o);
+    /* متأكدين منه بنسبة عالية وما فيه أحد ثاني قريب منه: نحدّث صورته عندنا */
+    if (tr.ident && tr.score >= Vn.LEARN_AT && (cands.length === 1 || tr.conf >= 0.15)) {
+      const c = cands.find(x => x.id === tr.ident);
+      if (c && (c.sig || c.learn)) G.learn.set(tr.ident, Vn.learn(c.learn, c.sig, s.h));
+    }
   }
 }
 
@@ -334,7 +404,11 @@ function shoot(t) {
   const dmg = damageFor(W, a);
   if (G.kind === 'train') { hitFx(cx, cy, dmg, a.zone === 'head', W.col); floatText('إصابة تدريب', cx, cy - 46, '#fff', 14); return; }
   const p = G.room.player(a.tr.ident);
-  if (!p || p.me) { hitFx(cx, cy, 0, false, UNKNOWN); floatText('مين هذا؟', cx, cy - 40, UNKNOWN, 15); return; }
+  if (!p || p.me) {
+    hitFx(cx, cy, 0, false, UNKNOWN); floatText('مو لاعب معنا', cx, cy - 40, UNKNOWN, 15);
+    if (t - G.hintAt > 20000) { G.hintAt = t; toast('لبسه ما يطابق أحد من اللاعبين. لو هو صاحبك، خله يعيد تسجيل لبسه 👕'); }
+    return;
+  }
   if (isFriend(p)) { Sfx.play('friend'); floatText('هذا من ربعك!', cx, cy - 40, FRIEND, 16); return; }
   G.room.emit('hit', { to: p.id, d: dmg, z: a.zone, w: P.w });
   P.hits++; P.dmg += dmg;
@@ -553,15 +627,17 @@ function drawTrack(c, tr, t) {
     p = tr.ident ? G.room.player(tr.ident) : null;
     if (p) {
       col = isFriend(p) ? FRIEND : colorOf(p);
-      label = p.name + (tr.conf < 0.06 && candidates().length > 1 ? '؟' : '');
+      label = p.name + (tr.conf < 0.06 && candidates().length > 1 ? '؟' : '') + (G.dbg && tr.votes.size ? ' ' + Math.round(tr.score * 100) + '%' : '');
       const st = p.st; if (st) { hpv = st.al ? st.hp : 0; if (!st.al) sub = '💀'; else if (st.sh > 0) sub = '🛡️'; else if (st.pr) sub = '✨'; }
-    } else { col = UNKNOWN; label = '؟'; }
+    } else { col = UNKNOWN; label = 'مو لاعب؟' + (G.dbg && tr.votes.size ? ' ' + Math.round(tr.score * 100) + '%' : ''); }
   } else { col = '#2de2e6'; label = 'هدف'; }
   const a = tr.stale ? 0.35 : 1;
   c.globalAlpha = a;
   /* زوايا الإطار */
   const L = Math.min(26, (b.x1 - b.x0) * 0.25, (b.y1 - b.y0) * 0.2);
-  c.strokeStyle = aimed ? (p && isFriend(p) ? FRIEND : ENEMY) : col; c.lineWidth = aimed ? 3.5 : 2.5; c.lineCap = 'round';
+  /* الأحمر للخصم المعروف بس. اللي ما عرفناه يبقى أصفر حتى لو النيشان عليه */
+  const aimCol = G.kind !== 'online' ? ENEMY : !p ? UNKNOWN : isFriend(p) ? FRIEND : ENEMY;
+  c.strokeStyle = aimed ? aimCol : col; c.lineWidth = aimed ? 3.5 : 2.5; c.lineCap = 'round';
   c.beginPath();
   c.moveTo(b.x0, b.y0 + L); c.lineTo(b.x0, b.y0); c.lineTo(b.x0 + L, b.y0);
   c.moveTo(b.x1 - L, b.y0); c.lineTo(b.x1, b.y0); c.lineTo(b.x1, b.y0 + L);
@@ -703,23 +779,25 @@ function drawCrosshair(c, W, H, t) {
     for (let i = 1; i < 6; i++) { c.beginPath(); c.moveTo(cx - 5, cy + i * R / 6); c.lineTo(cx + 5, cy + i * R / 6); c.stroke(); }
   }
   c.save(); c.translate(cx, cy);
-  c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 3;
   c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 2.2; c.lineCap = 'round';
   const spread = 10 + G.recoil * 8;
+  /* نرسم الشكل مرتين: حد غامق تحته ثم اللون، عشان يبان على السما والجدران الفاتحة (بدل الظل، لأنه ثقيل على سفاري) */
+  const twice = path => { c.beginPath(); path(); c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 4.6; c.stroke(); c.strokeStyle = col; c.lineWidth = 2.2; c.stroke(); };
+  const dot = r => { c.fillStyle = 'rgba(0,0,0,.55)'; c.beginPath(); c.arc(0, 0, r + 1.2, 0, 6.283); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(0, 0, r, 0, 6.283); c.fill(); };
   if (w === 'shotgun') {
     const R = tolPx();
-    c.globalAlpha = 0.9; c.beginPath(); c.arc(0, 0, R, 0, 6.283); c.stroke();
-    for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; c.beginPath(); c.moveTo(Math.cos(a) * (R - 6), Math.sin(a) * (R - 6)); c.lineTo(Math.cos(a) * (R + 6), Math.sin(a) * (R + 6)); c.stroke(); }
-    c.beginPath(); c.arc(0, 0, 2.5, 0, 6.283); c.fill();
+    c.globalAlpha = 0.9;
+    twice(() => { c.arc(0, 0, R, 0, 6.283); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; c.moveTo(Math.cos(a) * (R - 6), Math.sin(a) * (R - 6)); c.lineTo(Math.cos(a) * (R + 6), Math.sin(a) * (R + 6)); } });
+    dot(2.5);
   } else if (!scoped) {
     const L = w === 'sniper' ? 14 : 9;
-    c.beginPath();
-    c.moveTo(-spread - L, 0); c.lineTo(-spread, 0); c.moveTo(spread, 0); c.lineTo(spread + L, 0);
-    c.moveTo(0, -spread - L); c.lineTo(0, -spread); c.moveTo(0, spread); c.lineTo(0, spread + L);
-    c.stroke();
-    c.beginPath(); c.arc(0, 0, 2, 0, 6.283); c.fill();
-    if (w === 'sniper') { c.globalAlpha = 0.6; c.beginPath(); c.arc(0, 0, 26, 0, 6.283); c.stroke(); }
-  } else { c.beginPath(); c.arc(0, 0, 2.2, 0, 6.283); c.fill(); }
+    twice(() => {
+      c.moveTo(-spread - L, 0); c.lineTo(-spread, 0); c.moveTo(spread, 0); c.lineTo(spread + L, 0);
+      c.moveTo(0, -spread - L); c.lineTo(0, -spread); c.moveTo(0, spread); c.lineTo(0, spread + L);
+    });
+    dot(2);
+    if (w === 'sniper') { c.globalAlpha = 0.6; c.strokeStyle = col; c.lineWidth = 2.2; c.beginPath(); c.arc(0, 0, 26, 0, 6.283); c.stroke(); }
+  } else dot(2.2);
   /* علامة الإصابة */
   if (G.marker > 0) {
     c.globalAlpha = G.marker; c.strokeStyle = G.markerHead ? '#ffd23f' : '#fff'; c.lineWidth = 3;
@@ -768,9 +846,11 @@ function drawGun(c, W, H, t) {
   for (const side of [-1, 1]) {
     const x0 = side * 48, y0 = -6, x1 = side * 27, y1 = top + 14;
     c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 7; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-    c.strokeStyle = Wp.col; c.shadowColor = Wp.col; c.shadowBlur = 14 * (0.4 + k); c.lineWidth = 4;
+    c.strokeStyle = hexA(Wp.col, 0.28); c.lineWidth = 10;
     c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k); c.stroke();
-    c.shadowBlur = 0;
+    c.strokeStyle = Wp.col; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k); c.stroke();
+    
   }
   /* الفوهة */
   const holes = P.w === 'shotgun' ? [-10, 10] : [0];
@@ -812,7 +892,8 @@ function hud(t) {
   const bl = Math.max(0, P.blindUntil - t);
   $('#blind').style.opacity = bl ? Math.min(1, bl / 1200).toFixed(2) : '0';
   set('#hShield', t < P.shieldUntil ? '🛡️ ' + Math.ceil((P.shieldUntil - t) / 1000) : t < P.protUntil ? '✨ محمي' : '');
-  set('#hPeople', Vn.state === 'ready' ? (G.tracks.filter(x => !x.stale).length ? '👁️ ' + G.tracks.filter(x => !x.stale).length : '👁️ —') : Vn.state === 'failed' ? '👁️ ✖' : '👁️ …');
+  const seen = G.tracks.filter(x => !x.stale).length;
+  set('#hPeople', (Vn.state === 'ready' ? (seen ? '👁️ ' + seen : '👁️ —') : Vn.state === 'failed' ? '👁️ ✖' : '👁️ …') + (G.dbg ? ' · ' + Vn.info() + (G.view === 'center' ? ' · نص' : '') + ' · رسم ' + Math.round(G.drawMs) + 'ms' + (G.dprCap < 2 ? ' · دقة ' + G.dprCap : '') : ''));
 
   if (G.kind === 'train') {
     const T = SH.Train;

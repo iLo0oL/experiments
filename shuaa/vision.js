@@ -17,23 +17,26 @@ const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
 /* ------------------------------------------------------------ التحميل */
+const PREF = 'shuaa.eye';
+const pref = () => { try { const p = JSON.parse(localStorage.getItem(PREF)); return p && Date.now() - p.t < 14 * 864e5 ? p : null; } catch (e) { return null; } };
+const WARM = 4;              /* أول كم فحص فيهم تجهيز (تسخين)، ما نحسبهم بالسرعة */
 const V = {
-  state: 'idle', error: '', delegate: '', pose: null, lastTs: 0, ms: 0,
+  state: 'idle', error: '', delegate: '', pose: null, lastTs: 0, ms: 0, n: 0, poses: 2, cap: 4, busy: false, failRow: 0, rebuilt: false,
+  trial: { stage: 0, first: null, done: false },
   load() {
     if (V._p) return V._p;
     V.state = 'loading';
     V._p = (async () => {
-      const mod = await import(CDN + '/vision_bundle.mjs');
-      const files = await mod.FilesetResolver.forVisionTasks(CDN + '/wasm');
-      const opts = d => ({
-        baseOptions: { modelAssetPath: MODEL, delegate: d },
-        runningMode: 'VIDEO', numPoses: 4,
-        minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4
-      });
-      let pose = null;
-      try { pose = await mod.PoseLandmarker.createFromOptions(files, opts('GPU')); V.delegate = 'GPU'; }
-      catch (e) { pose = await mod.PoseLandmarker.createFromOptions(files, opts('CPU')); V.delegate = 'CPU'; }
-      V.pose = pose; V.state = 'ready';
+      V._mod = await import(CDN + '/vision_bundle.mjs');
+      V._files = await V._mod.FilesetResolver.forVisionTasks(CDN + '/wasm');
+      const r = await fetch(MODEL);
+      if (!r.ok) throw new Error('model ' + r.status);
+      V._model = new Uint8Array(await r.arrayBuffer());
+      const p = pref();
+      if (p) V.trial.done = true;                    /* جرّبنا هالجهاز قبل: نبدأ باللي طلع أسرع */
+      const first = p && p.d === 'CPU' ? 'CPU' : 'GPU';
+      try { await make(first); } catch (e) { V.trial.done = true; await make(first === 'GPU' ? 'CPU' : 'GPU'); }
+      V.state = 'ready';
       return V;
     })().catch(e => { V.state = 'failed'; V.error = String((e && e.message) || e); V._p = null; throw e; });
     return V._p;
@@ -46,13 +49,73 @@ const V = {
     V.lastTs = ts;
     const t0 = performance.now();
     let r;
-    try { r = V.pose.detectForVideo(src, ts); } catch (e) { return []; }
-    V.ms = V.ms ? V.ms * 0.85 + (performance.now() - t0) * 0.15 : performance.now() - t0;
+    try { r = V.pose.detectForVideo(src, ts); }
+    catch (e) {
+      /* مثلاً سفاري سحب كرت الرسم لما طلعت من الصفحة: نجهّز العين من جديد، ولو تكررت نروح للطريقة الثانية */
+      if (++V.failRow >= 4 && !V.busy) { V.failRow = 0; swap(V.rebuilt ? 'CPU' : V.delegate); V.rebuilt = true; }
+      return [];
+    }
+    V.failRow = 0;
+    const dt = performance.now() - t0;
+    V.last = dt; V.n++;
+    if (V.n > WARM) V.ms = V.ms ? V.ms * 0.8 + dt * 0.2 : dt;
     const out = [];
     for (const lm of (r && r.landmarks) || []) out.push(lm.map(p => ({ x: p.x, y: p.y, v: p.visibility === undefined ? 1 : p.visibility })));
     return out;
-  }
+  },
+  /* كم نريّح بين فحص وفحص: الفحص يوقف الشاشة وهو شغّال، فما نخليه ياخذ أكثر من ثلث الوقت تقريباً */
+  gap() { const m = V.ms || V.last || 40; return clamp(m * 2.6, 45, 320); },
+  /* كم شخص نتابع بنفس الوقت (كل ما زاد ثقل). ما نتعدى السقف اللي نزّلناه لو الجهاز بطيء */
+  want(n) {
+    n = clamp(n | 0, 1, V.cap);
+    if (V.state !== 'ready' || V.busy || n === V.poses || !V.pose) { if (V.state !== 'ready') V.poses = n; return; }
+    V.busy = true; V.poses = n;
+    Promise.resolve(V.pose.setOptions({ numPoses: n })).catch(() => {}).then(() => { V.busy = false; V.n = 0; V.ms = 0; });
+  },
+  /* تنادى كل ثانية تقريباً وقت اللعب: تختار أسرع طريقة للجهاز، ولو بقى بطيء تقلل عدد المتابَعين */
+  tune() {
+    if (V.state !== 'ready' || V.busy || V.n < WARM + 12) return;
+    const T = V.trial, other = V.delegate === 'GPU' ? 'CPU' : 'GPU';
+    if (!T.done) {
+      if (T.stage === 0) {
+        if (V.ms > 70) { T.first = { d: V.delegate, ms: V.ms }; T.stage = 1; swap(other); return; }
+        T.done = true; savePref();
+      } else if (T.stage === 1) {
+        if (V.ms > T.first.ms * 0.9) { T.stage = 2; swap(T.first.d); return; }          /* الأولى كانت أحسن: نرجع لها */
+        T.done = true; savePref();
+      } else { T.done = true; savePref(); }
+      return;
+    }
+    if (V.ms > 60 && V.poses > 1) { V.cap = V.poses - 1; V.want(V.cap); }
+  },
+  info() { return V.state !== 'ready' ? V.state : V.delegate + ' ' + Math.round(V.ms || V.last || 0) + 'ms ×' + V.poses; }
 };
+function savePref() { try { localStorage.setItem(PREF, JSON.stringify({ d: V.delegate, ms: Math.round(V.ms), t: Date.now() })); } catch (e) {} }
+function build(d) {
+  const o = {
+    baseOptions: { modelAssetBuffer: V._model, delegate: d },
+    runningMode: 'VIDEO', numPoses: V.poses,
+    minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5
+  };
+  /* لوحة رسم عادية بدل OffscreenCanvas: أضمن على سفاري (الآيفون) */
+  if (d === 'GPU') o.canvas = document.createElement('canvas');
+  return V._mod.PoseLandmarker.createFromOptions(V._files, o);
+}
+async function make(d) {
+  const old = V.pose, oldD = V.delegate;
+  /* نقفل القديمة أول عشان ما تجتمع نسختين بالذاكرة: الآيفون يقفل الصفحة لو الذاكرة زادت */
+  if (old) { V.pose = null; try { old.close(); } catch (e) {} }
+  try { V.pose = await build(d); V.delegate = d; }
+  catch (e) {
+    if (old && oldD !== d) { V.pose = await build(oldD); V.delegate = oldD; }     /* ما ضبطت: نرجع للي كانت شغالة */
+    throw e;
+  }
+  finally { V.n = 0; V.ms = 0; }
+}
+function swap(d) {
+  V.busy = true;
+  make(d).catch(() => { V.trial.done = true; }).then(() => { V.busy = false; });
+}
 
 /* ------------------------------------------------------------ الأشكال */
 const LIMBS = [[11, 13, 0.5], [13, 15, 0.42], [12, 14, 0.5], [14, 16, 0.42], [23, 25, 0.7], [25, 27, 0.55], [24, 26, 0.7], [26, 28, 0.55]];
@@ -61,7 +124,10 @@ const LIMBS = [[11, 13, 0.5], [13, 15, 0.42], [12, 14, 0.5], [14, 16, 0.42], [23
 function geom(lm, W, H) {
   const P = i => ({ x: lm[i].x * W, y: lm[i].y * H, v: lm[i].v });
   const ls = P(11), rs = P(12);
-  if (ls.v < 0.2 && rs.v < 0.2) return null;
+  /* لازم الكتوف واضحة ومعها شي ثاني من الجسم (راس أو ورك)، وإلا غالباً مو إنسان */
+  if (Math.max(ls.v, rs.v) < 0.5 || Math.min(ls.v, rs.v) < 0.2) return null;
+  const core = (ls.v + rs.v + Math.max(lm[23].v, lm[24].v) + Math.max(lm[0].v, lm[7].v, lm[8].v)) / 4;
+  if (core < 0.45) return null;
   const sw = Math.max(dist(ls, rs), 4);
   const sm = mid(ls, rs);
   /* اتجاه «تحت» عمودي على خط الكتوف */
@@ -196,10 +262,32 @@ function swatch(hist, px) {
   const hx = x => Math.round(x / n).toString(16).padStart(2, '0');
   return '#' + hx(r) + hx(g) + hx(b);
 }
-function similarity(a, b) {
+/* المقارنة على مستويين:
+   • «خشن» (16 خانة): لون الصبغة بدون درجة الإضاءة + ٤ رماديات، مع تسامح للخانة المجاورة.
+     هذا اللي يخلي القميص الأحمر يبقى أحمر بالشمس وبالظل.
+   • «دقيق» (28 خانة): يفرّق الغامق من الفاتح لما الإضاءة متقاربة. */
+const HUE_N = 0.15, W_COARSE = 0.7;
+/* الرماديات (أسود، رمادي غامق، فاتح، أبيض): الثوب الأبيض بالظل يبان رمادي فاتح، فنعطي الجار وزن أكبر */
+const GRAY_K = (() => { const w = [0.55, 0.28, 0.12, 0.05], K = []; for (let k = 0; k < 4; k++) { let t = 0; const r = []; for (let j = 0; j < 4; j++) { r[j] = w[Math.abs(k - j)]; t += r[j]; } K.push(r.map(x => x / t)); } return K; })();
+function coarse(a) {
+  if (a._c) return a._c;
+  const hue = new Float32Array(12), out = new Float32Array(16);
+  for (let h = 0; h < 12; h++) hue[h] = a[2 * h] + a[2 * h + 1];
+  for (let h = 0; h < 12; h++) out[h] = (1 - 2 * HUE_N) * hue[h] + HUE_N * (hue[(h + 11) % 12] + hue[(h + 1) % 12]);
+  for (let k = 0; k < 4; k++) for (let j = 0; j < 4; j++) out[12 + j] += a[24 + k] * GRAY_K[k][j];
+  try { a._c = out; } catch (e) {}
+  return out;
+}
+function similarityOld(a, b) {
   if (!a || !b || a.length !== b.length) return 0;
   let s = 0; for (let i = 0; i < a.length; i++) s += Math.min(a[i], b[i]);
   return s;
+}
+function similarity(a, b) {
+  if (!a || !b || a.length !== b.length) return 0;
+  const ca = coarse(a), cb = coarse(b);
+  let c = 0; for (let i = 0; i < 16; i++) c += Math.min(ca[i], cb[i]);
+  return W_COARSE * c + (1 - W_COARSE) * similarityOld(a, b);
 }
 function average(list) {
   const out = new Float32Array(NB); let n = 0;
@@ -216,7 +304,7 @@ const unpack = a => (Array.isArray(a) && a.length === NB ? Float32Array.from(a, 
 /* ------------------------------------------------------------ المتتبّع */
 class Tracker {
   constructor() { this.tracks = []; this.next = 1; }
-  update(geoms, now) {
+  update(geoms, now, keep) {
     const free = this.tracks.slice(), out = [];
     for (const g of geoms) {
       let best = null, bd = Infinity;
@@ -228,34 +316,58 @@ class Tracker {
       else out.push({ id: this.next++, g, seen: now, born: now, votes: new Map(), ident: null, conf: 0, sigAt: 0, sm: null });
     }
     /* اللي اختفى توه نخليه شوي عشان الرسم ما يرمش */
-    for (const t of free) if (now - t.seen < 250) { t.stale = true; out.push(t); }
+    for (const t of free) if (now - t.seen < (keep || 250)) { t.stale = true; out.push(t); }
     for (const t of out) if (t.seen === now) t.stale = false;
     this.tracks = out;
     return out;
   }
   clear() { this.tracks = []; }
 }
-/* cands: [{id, sig(Float32Array|null)}]، sig: بصمة الشخص الحين */
-function vote(track, sig, cands) {
+/* حد التعرّف: لازم لبس الشخص يطابق البصمة المسجّلة بهالنسبة عشان نقول «هذا فلان».
+   ID_ON للدخول و ID_OFF للخروج، عشان الاسم ما يرمش لو النسبة تتأرجح حول الحد. */
+const ID_ON = 0.46, ID_OFF = 0.36, LEARN_AT = 0.62;
+/* cands: [{id, sig, learn}]. sig = البصمة المسجّلة، learn = اللي تعلمناه من كاميرتنا بهالجولة.
+   opts.loose = الهوست قفل «التحقق من اللبس»: ناخذ الأقرب حتى لو تحت الحد. */
+function vote(track, sig, cands, opts) {
   if (!sig) return;
+  track.sig = sig;
   for (const c of cands) {
-    const s = c.sig ? similarity(sig, c.sig) : 0.3;
+    if (!c.sig && !c.learn) continue;
+    const s = Math.max(c.sig ? similarity(sig, c.sig) : 0, c.learn ? similarity(sig, c.learn) : 0);
     const old = track.votes.get(c.id);
-    track.votes.set(c.id, old === undefined ? s : old * 0.65 + s * 0.35);
+    track.votes.set(c.id, old === undefined ? s : old * 0.6 + s * 0.4);
   }
-  pickIdent(track, cands);
+  pickIdent(track, cands, opts);
 }
-function pickIdent(track, cands) {
+function pickIdent(track, cands, opts) {
+  const loose = !!(opts && opts.loose);
   let best = null, bs = -1, second = -1;
   for (const c of cands) {
-    const s = track.votes.has(c.id) ? track.votes.get(c.id) : c.sig ? 0 : 0.3;
+    if (!track.votes.has(c.id)) continue;
+    const s = track.votes.get(c.id);
     if (s > bs) { second = bs; bs = s; best = c.id; } else if (s > second) second = s;
   }
-  track.ident = best; track.conf = cands.length === 1 ? 1 : Math.max(0, bs - Math.max(second, 0)); track.score = bs;
+  let ident = null;
+  if (best !== null && (loose || bs >= (track.ident === best ? ID_OFF : ID_ON))) ident = best;
+  if (ident === null) {
+    /* اللي ما سجّل لبسه ما نقدر نتحقق منه، فأي شخص ما عرفناه ينحسب له */
+    const wild = cands.find(c => !c.sig && !c.learn);
+    if (wild) ident = wild.id;
+    else if (loose && best === null && cands.length === 1) ident = cands[0].id;
+  }
+  track.ident = ident; track.score = Math.max(0, bs);
+  track.conf = ident !== null && ident === best ? Math.max(0, bs - Math.max(second, 0)) : 0;
+}
+/* لما نتأكد من شخص بنسبة عالية، نحدّث صورته عندنا شوي شوي: يساعد لما الإضاءة تتغير بالتدريج */
+function learn(prev, base, sig) {
+  const from = prev || base; if (!from) return Float32Array.from(sig);
+  const out = new Float32Array(NB);
+  for (let i = 0; i < NB; i++) out[i] = from[i] * 0.9 + sig[i] * 0.1;
+  return out;
 }
 
 V.geom = geom; V.hit = hit; V.aimDist = aimDist;
-V.signature = signature; V.similarity = similarity; V.average = average; V.pack = pack; V.unpack = unpack;
-V.Tracker = Tracker; V.vote = vote; V.pickIdent = pickIdent; V.CDN = CDN; V.MODEL = MODEL;
+V.signature = signature; V.similarity = similarity; V.similarityOld = similarityOld; V.average = average; V.pack = pack; V.unpack = unpack;
+V.Tracker = Tracker; V.vote = vote; V.pickIdent = pickIdent; V.learn = learn; V.ID_ON = ID_ON; V.LEARN_AT = LEARN_AT; V.CDN = CDN; V.MODEL = MODEL;
 SH.Vision = V;
 })();
