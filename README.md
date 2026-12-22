@@ -11,6 +11,7 @@
 | ☕ المقهوي | https://ilo0ol.github.io/experiments/mqahwi/ |
 | ⚔️ حرب الرمال | https://ilo0ol.github.io/experiments/rimal/ |
 | 🗝️ سراديب | https://ilo0ol.github.io/experiments/saradeeb/ |
+| 🔫 شعاع | https://ilo0ol.github.io/experiments/shuaa/ |
 | 💻 التابلت كمبيوتر | https://ilo0ol.github.io/experiments/tablet-desktop/ |
 
 ## أدوات للحياة اليومية والمحلات
