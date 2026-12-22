@@ -397,7 +397,7 @@ const str = {
   daily: 'تحدي اليوم: نفس السرداب لكل اللاعبين. ورّنا كم توصل!', dailyBest: 'أحسن رقم لك اليوم!', streak: 'سلسلتك: {n} أيام ورا بعض',
   title: 'لقب جديد: «{name}»', titles: 'انفتحت لك {n} ألقاب جديدة', titleHint: 'اختر لقبك من «أبطال الأسبوع» ثم «أنت»',
   joinedT: '{name} «{title}» دخل معكم',
-  specialReady: '{name} جاهزة', needGold: 'ذهبك ما يكفي', needPts: 'نقاطك ما تكفي', gotSkin: 'انفتح الشكل «{name}»', gotHero: 'انفتح {name}!', lobbyWait: 'ننتظر صاحب الغرفة يبدأ', best: 'رقم جديد!',
+  specialReady: '{name} جاهزة', needGold: 'ذهبك ما يكفي', mateName: 'رفيق', unranked: 'جولة الرفيق ما تدخل الترتيب', needPts: 'نقاطك ما تكفي', gotSkin: 'انفتح الشكل «{name}»', gotHero: 'انفتح {name}!', lobbyWait: 'ننتظر صاحب الغرفة يبدأ', best: 'رقم جديد!',
   copied: 'انسخ الكود', shareText: 'تعال العب معي سراديب! الكود {code}'
 };
 /* Data.say('wave', {n: 3}) → 'الموجة 3' */

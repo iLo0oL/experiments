@@ -3,7 +3,7 @@
    ويحفظ ملف اللاعب، ويرسل أعمق موجة لقائمة أبطال الأسبوع. */
 (() => {
 const SRD = (globalThis.SRD = globalThis.SRD || {});
-const { Data: D, Sim, Session, Net, UI } = SRD;
+const { Data: D, Sim, Session, Net, UI, Mate } = SRD;
 const Audio = SRD.Audio || { fx() {}, music() {}, set() {}, sfx() {}, unlock() {} };
 const Render = SRD.Render || { init() {}, resize() {}, draw() {}, fx() {}, worldToScreen: (x, y) => ({ x, y }), screenToWorld: (x, y) => ({ x, y }) };
 const DT = Sim.DT, KEY = 'saradeeb.v1', SERVER = 'https://experiments-production-0455.up.railway.app';
@@ -39,6 +39,7 @@ function loadProfile() {
   if (!p.ach.combos || typeof p.ach.combos !== 'object') p.ach.combos = {};
   if (!p.titles || typeof p.titles !== 'object') p.titles = {};
   if (!D.titleNo(p.title) || !p.titles[p.title]) p.title = '';
+  if (!D.heroes[p.mate] || (D.heroes[p.mate].lock && !p.own['h:' + p.mate])) p.mate = '';      /* الرفيق الآلي: بطله، أو فاضي = بدون */
   return p;
 }
 const prof = loadProfile();
@@ -63,7 +64,7 @@ function titleVal(t) { let v = 0; try { v = Math.floor(+t.get(prof)) || 0; } cat
 const titleRows = () => D.titles.map(t => ({ id: t.id, name: t.name, desc: t.desc, need: t.need, have: Math.min(t.need, titleVal(t)), open: !!prof.titles[t.id] }));
 function pushProfile() {
   UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, stats: prof.stats, diff: prof.diff, rejoin: sim ? null : rejoinInfo(),
-    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo(), pts: prof.pts, own: prof.own, skin: prof.skin });
+    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo(), pts: prof.pts, own: prof.own, skin: prof.skin, mate: prof.mate });
 }
 /* نفحص الإنجازات ونفتح الألقاب الجديدة. وقت اللعب التنبيه قصير عشان ما يغطي الشاشة */
 let bookDirty = false;
@@ -85,11 +86,11 @@ function buzz(p, gap) {
 function applyAudio() { Audio.set({ sfx: prof.opts.sfx ? 0.8 : 0, music: 0 }); }      /* اللعبة بدون موسيقى (بطلب)، الأصوات بس */
 
 /* ------------------------------------------------------------------ الحالة */
-let sim = null, sess = null, solo = false, paused = false, visit = -1, quickTimer = 0, quickMode = false;
+let sim = null, sess = null, solo = false, mate = null, paused = false, visit = -1, quickTimer = 0, quickMode = false;
 let acc = 0, last = now(), prevPhase = '', prevShop = false, prevWave = 0, shopSig = '', overShown = false, afkWarned = false;
 let lastAd = '', firstRun = false, hostToastAt = 0;
 
-function destroySim() { sim = null; solo = false; paused = false; visit = -1; prevPhase = ''; prevShop = false; overShown = false; UI.paused(false); UI.shop({ open: false }); }
+function destroySim() { sim = null; solo = false; mate = null; paused = false; visit = -1; prevPhase = ''; prevShop = false; overShown = false; UI.paused(false); UI.shop({ open: false }); }
 function toMenu(toastText, kind) {
   destroySim(); UI.screen('menu'); pushProfile();
   if (toastText) UI.toast(toastText, kind || 'bad');
@@ -101,12 +102,16 @@ function newSim(o) {
   statsDone = -1;         /* محاكاة جديدة = جولة جديدة تنحسب (كانت الجولة الثانية «لحالك» بعد الرجوع للقائمة ما تنحسب) */
   D.ctxHero = prof.hero;
 }
-function startSolo(toastText, diff) {
+/* لحالك، أو مع رفيق آلي (mateHero): وقتها محاكاتك تصير «صاحب غرفة» والرفيق ضيف على نفس الجهاز */
+function soloRoster() { if (mate) mate.roster(meRow()); else sim.setRoster([meRow()]); }
+function startSolo(toastText, diff, mateHero) {
   if (sess) sess.leave(true);
   destroySim();
   solo = true;
-  newSim({ mySlot: 0, role: 'solo', diff: diff | 0 });
-  sim.setRoster([meRow()]);
+  const mh = Mate && mateHero && heroOpen(mateHero) ? mateHero : '';
+  newSim({ mySlot: 0, role: mh ? 'host' : 'solo', diff: diff | 0 });
+  if (mh) mate = Mate.create({ host: sim, hero: mh, name: say('mateName'), me: meRow() });
+  soloRoster();
   sim.requestStart();
   UI.screen('game');
   if (toastText) UI.toast(toastText, 'info');
@@ -117,7 +122,7 @@ function startDaily() {
   destroySim();
   solo = true; dailyDay = dayKey();
   newSim({ mySlot: 0, role: 'solo', diff: 0, seed: daySeed(dailyDay), daily: true });
-  sim.setRoster([meRow()]);
+  soloRoster();
   sim.requestStart();
   UI.screen('game');
   UI.toast(say('daily'), 'info');
@@ -254,19 +259,19 @@ function showOver() {
   overShown = true;
   const r = endRunStats(), s = r ? r.s : sim.summary(), team = !solo && s.team.length > 1;
   delete prof.run; save();
-  const o = { wave: s.wave, depth: s.depth, diff: s.diff | 0, kills: s.kills, gold: s.gold, time: s.time, best: s.daily ? prof.daily.best | 0 : prof.best.byDiff[s.diff | 0] | 0, isBest: !!(r && (s.daily ? r.dBest : r.isBest)), canRestart: true, rank: null, mates: team ? s.team : [],
+  const o = { wave: s.wave, depth: s.depth, diff: s.diff | 0, kills: s.kills, gold: s.gold, time: s.time, best: s.daily ? prof.daily.best | 0 : prof.best.byDiff[s.diff | 0] | 0, isBest: !!(r && (s.daily ? r.dBest : r.isBest)), canRestart: true, rank: null, mates: team || mate ? s.team : [], note: mate ? say('unranked') : '',
     daily: !!s.daily, streak: s.daily ? dailyInfo().streak : 0, pts: r ? r.pts : 0, ptsAll: prof.pts };
   UI.over(o); UI.screen('over');
   if (r && (s.daily ? r.dBest : r.isBest)) UI.toast(say(s.daily ? 'dailyBest' : 'best'), 'good');
   pushProfile();
-  submitScore(s, team, rank => { if (overShown) { o.rank = rank; UI.over(o); } });
+  if (!mate) submitScore(s, team, rank => { if (overShown) { o.rank = rank; UI.over(o); } });      /* جولة الرفيق ما تدخل الترتيب */
 }
 
 /* ------------------------------------------------------------------ أزرار الواجهة */
 function setHero(id) {
   prof.hero = id; save(); pushProfile();
   if (sess) sess.setMe({ hero: prof.hero, sk: mySkin() });
-  if (sim && solo) sim.setRoster([meRow()]);
+  if (sim && solo) soloRoster();
 }
 function onAction(a, p) {
   p = p || {};
@@ -280,8 +285,9 @@ function onAction(a, p) {
     case 'host': if (!sim) { quickMode = false; ensureSession().host({ pub: false }); } break;
     case 'join': if (!sim) { quickMode = false; triedCode = String(p.code); ensureSession().join(p.code); } break;
     case 'rejoin': { const r = rejoinInfo(); if (r && !sim) { quickMode = false; triedCode = String(r.code); ensureSession().join(r.code); } break; }
-    case 'solo': if (!sim) { prof.diff = Math.max(0, Math.min(D.diffs.length - 1, (p && p.diff) | 0)); save(); startSolo('', prof.diff); } break;
+    case 'solo': if (!sim) { prof.diff = Math.max(0, Math.min(D.diffs.length - 1, (p && p.diff) | 0)); save(); startSolo('', prof.diff, prof.mate); } break;
     case 'daily': if (!sim) startDaily(); break;
+    case 'mate': prof.mate = p.hero && heroOpen(p.hero) ? p.hero : ''; save(); pushProfile(); break;
     case 'diff': if (sim && !solo && sim.setDiff(p && p.diff)) pushLobby(); break;
     case 'start': if (sim) sim.requestStart(); break;
     case 'leave': leaveRoom(); break;
@@ -470,7 +476,8 @@ function frame(hidden) {
   if (acc > 0.25) { if (sim.role !== 'guest') sim.skip(acc - DT); acc = DT; }
   while (acc >= DT) {
     sim.step(DT); acc -= DT;
-    if (sim.netOut) { if (sess && !solo) sess.send(sim.netOut); sim.netOut = null; }
+    if (sim.netOut) { if (mate) mate.fromHost(sim.netOut); else if (sess && !solo) sess.send(sim.netOut); sim.netOut = null; }
+    if (mate) mate.step(DT);
   }
   const fx = sim.fx.splice(0);
   if (fx.length) { onFx(fx); Render.fx(fx); Audio.fx(fx, sim.me); }
@@ -521,6 +528,6 @@ function boot() {
   const room = (qs.get('room') || '').replace(/\D/g, '');
   if (room.length === 5) onAction('join', { code: room });
 }
-SRD.Main = { get sim() { return sim; }, get sess() { return sess; }, prof, onAction };
+SRD.Main = { get sim() { return sim; }, get sess() { return sess; }, get mate() { return mate; }, prof, onAction };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

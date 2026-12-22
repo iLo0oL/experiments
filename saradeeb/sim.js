@@ -113,7 +113,7 @@ function recalc() {
   const mh = Math.max(20, hd.hp + (my.ups.heart || 0) - my.pactHp);
   if (mh !== h.maxHp) { if (mh > h.maxHp) h.hp = Math.min(mh, h.hp + mh - h.maxHp); h.maxHp = mh; if (h.hp > mh) h.hp = mh; }
   h.falcon = !!my.ups.falcon;
-  D.ctxHero = h.hero;
+  if (!o.aux) D.ctxHero = h.hero;       /* محاكاة الرفيق الآلي ما تغيّر وصف كروت اللاعب */
 }
 function resetRun() {
   const h = sim.me;
@@ -125,7 +125,9 @@ function resetRun() {
   goldFrac = 0;
 }
 function playersConn() { let n = 0; for (const h of sim.players) if (h && h.conn) n++; return n; }
-function counted(h) { return !!h && h.conn && !h.afk && (h.me || sim.lt - h.lastP < 1.5); }
+/* البشر بس: الرفيق الآلي ما يحط وقت على الدكان */
+function humansConn() { let n = 0; for (const h of sim.players) if (h && h.conn && !h.bot) n++; return n; }
+function counted(h) { return !!h && h.conn && !h.afk && (h.me || h.bot || sim.lt - h.lastP < 1.5); }      /* الرفيق الآلي على نفس الجهاز، دايم موجود */
 function countPlayers() { let n = 0; for (const h of sim.players) if (counted(h)) n++; return Math.max(1, n); }
 function findMon(id) { const a = sim.monsters; for (let i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
 function hittable(m) { return m.st !== 'spawn' && !m.dead; }
@@ -383,7 +385,7 @@ function heroStep(dt) {
   h.shopping = !!my.priv;
   if (sim.phase !== 'over' && sim.phase !== 'lobby') my.time += dt;
   /* غياب */
-  if (mv > 0.15 || input.fire || input.special) my.idleT = 0;
+  if (mv > 0.15 || input.fire || input.special || o.aux) my.idleT = 0;
   else if (sim.phase === 'wave' && !h.down) my.idleT += dt;
   h.afk = my.idleT > R.afk; h.afkT = h.afk ? my.idleT - R.afk : 0;
   /* حركة */
@@ -861,12 +863,12 @@ function hostPhase(dt) {
       if (cnt > 0 && upN === 0) { H.overT += dt; if (H.overT >= R.overHold) enter('over', 0); } else H.overT = 0;
       break;
     }
-    case 'clear': if (T >= sim.phaseEnd) enter('shop', playersConn() > 1 ? R.shop : 0); break;
+    case 'clear': if (T >= sim.phaseEnd) enter('shop', humansConn() > 1 ? R.shop : 0); break;
     case 'shop': {
       let total = 0, rdy = 0;
       for (const h of sim.players) if (counted(h)) { total++; if (h.ready) rdy++; }
       if (total > 0 && rdy === total) { endShop(); break; }
-      if (!sim.phaseEnd && playersConn() > 1) sim.phaseEnd = T + R.shop;
+      if (!sim.phaseEnd && humansConn() > 1) sim.phaseEnd = T + R.shop;
       if (sim.phaseEnd) {
         if (rdy * 2 >= total && rdy > 0 && sim.phaseEnd - T > R.shopCap) sim.phaseEnd = T + R.shopCap;
         if (T >= sim.phaseEnd) endShop();
@@ -1368,12 +1370,12 @@ function setRoster(ro) {
     /* الخانة صارت للاعب ثاني (القديم طلع وما رجع): نبدأ له بطل جديد ببطله هو */
     if (h && !h.me && r.pid && h.pid && r.pid !== h.pid) { sim.fx.push({ type: 'leave', slot: s, name: h.name }); h = sim.players[s] = null; }
     if (!h) {
-      h = sim.players[s] = mkHero(s, r.name, r.hero, conn); h.pid = r.pid; h.skin = r.sk | 0;
+      h = sim.players[s] = mkHero(s, r.name, r.hero, conn); h.pid = r.pid; h.skin = r.sk | 0; h.bot = !!r.bot;
       if (rosterInit) sim.fx.push({ type: 'join', slot: s, name: h.name });
       continue;
     }
     if (!h.pid) h.pid = r.pid;
-    h.name = r.name || h.name; h.skin = r.sk | 0;
+    h.name = r.name || h.name; h.skin = r.sk | 0; h.bot = !!r.bot;
     if (!h.me && conn && !h.conn) sim.fx.push({ type: 'back', slot: s, name: h.name });
     h.conn = h.me ? true : conn;
     if (r.hero !== h.hero && D.heroes[r.hero] && (sim.phase === 'lobby' || sim.phase === 'over')) {
