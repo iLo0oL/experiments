@@ -44,7 +44,7 @@ input{font:inherit}
 .btn.wide{width:100%}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .card{background:rgba(12,18,32,.92);border:1px solid var(--ln);border-radius:18px;padding:14px;margin:12px 0}
-.chip{font-size:13px;background:var(--pn);border:1px solid var(--ln);border-radius:99px;padding:5px 10px}
+.chip{cursor:pointer;font-size:13px;background:var(--pn);border:1px solid var(--ln);border-radius:99px;padding:5px 10px}
 .sw{display:inline-block;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.7);vertical-align:middle;flex:none}
 .sw.none{border-style:dashed;border-color:var(--mu)}
 .shake{animation:shk .4s}
@@ -70,7 +70,6 @@ repeating-linear-gradient(0deg,transparent 0 31px,rgba(45,226,230,.05) 31px 32px
 .field+.field{margin-top:12px}
 .stats{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;color:var(--mu);font-size:13px;margin:18px 0 8px}
 .corner{position:fixed;top:calc(12px + var(--st));left:calc(12px + var(--sl));width:44px;height:44px;border-radius:50%;border:1px solid var(--ln);background:rgba(12,18,32,.75);font-size:18px;z-index:5}
-.back{color:var(--mu);font-size:13px;margin-top:auto;padding-top:14px;text-decoration:none}
 
 /* ---------- الغرفة */
 #room{max-width:560px;margin:0 auto}
@@ -249,11 +248,10 @@ body[data-screen=play] #toast{bottom:auto;top:calc(96px + var(--st))}
   </div>
   <div id="homeStats" class="stats"></div>
   <button id="sndBtn" class="corner" aria-label="الصوت">🔊</button>
-  <a class="back" href="../">→ كل التجارب</a>
 </section>
 
 <section id="room" class="screen" hidden>
-  <header><span id="netChip" class="chip">⚪ نتصل…</span><button id="roomLeave" class="btn sm ghost">✕ اطلع</button></header>
+  <header><span id="netChip" class="chip" role="button">⚪ نتصل…</span><button id="roomLeave" class="btn sm ghost">✕ اطلع</button></header>
   <div class="codebox">
     <small>رمز الغرفة</small>
     <div id="roomCode" class="code-big"></div>
@@ -341,6 +339,7 @@ body[data-screen=play] #toast{bottom:auto;top:calc(96px + var(--st))}
   <ul>
     <li>الإضاءة الحلوة تفرق كثير. بالليل العبوا تحت إنارة.</li>
     <li>اللعبة تشوف الناس من مترين لين ١٥ متر تقريباً، وبالمنظار أبعد.</li>
+    <li>رمز الغرفة اللي يبدأ بـ <b>1</b> يعني إنها على سيرفرنا الخاص (الأسرع والأثبت). لو بدأ برقم ثاني فسيرفرنا ما رد وقتها واستخدمنا سيرفر عام احتياطي: يشتغل عادي بس ممكن يبطي. فوق بشاشة الغرفة مكتوب وين أنتم متصلين.</li>
     <li>كل ما كان الشخص باين أكثر بالكاميرا، كانت الإصابة أدق.</li>
     <li>أول مرة تحتاج نت عشان تحمّل «عين الليزر» (حوالي ٢٠ ميغا)، وبعدها تنحفظ بجوالك.</li>
   </ul>
