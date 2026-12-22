@@ -414,4 +414,5 @@ SRD.Data = {
   VER, heroIds, heroes, skins, monsters, monsterIds, bossIds, projKinds, hazardKinds, dropKinds,
   upgradeIds, upgrades, themes, emotes, rules, diffs, champs, combos, events, bookIds, tips, titles, titleNo, titleName, str, say, ctxHero: null
 };
+if (SRD.L) SRD.L.deep(SRD.Data);          /* النسخة الإنجليزية: الأسماء والأوصاف تتبدل مكانها */
 })();
