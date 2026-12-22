@@ -1,5 +1,5 @@
 // شعاع: يحفظ ملفات اللعبة و«عين الليزر» (مكتبة MediaPipe ونموذج الجسم) عشان ما تنزل كل مرة
-const C='shuaa-v1';
+const C='shuaa-v2';
 const SHELL=['./','./index.html','./sfx.js','./vision.js','./net.js','./room.js','./train.js','./game.js','./app.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./vendor/qrcode-generator-2.0.4.js'];
 const FONTS='https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap';
 const shell=c=>Promise.all(SHELL.map(u=>c.add(u).catch(()=>{})));

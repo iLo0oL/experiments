@@ -134,7 +134,7 @@ function unbusy() { $('#loading').hidden = true; }
 async function hostRoom() {
   busy('نسوي الغرفة…');
   makeRoom();
-  try { await room.host({ mode: 'teams', mins: 5, regen: 1, respawn: 10 }); }
+  try { await room.host({ mode: 'teams', mins: 5, regen: 1, respawn: 10, strict: 1 }); }
   catch (e) { unbusy(); toast('ما قدرت أتصل. تأكد من النت', 3500); room = null; return; }
   unbusy();
   history.replaceState(null, '', '?r=' + room.code);
@@ -215,7 +215,8 @@ function renderRoom() {
     '<div class="srow"><span>النوع</span>' + opt('mode', 'teams', '🦅 فريقين 🐺') + opt('mode', 'ffa', '🎯 كل واحد لحاله') + '</div>' +
     '<div class="srow"><span>الوقت</span>' + [3, 5, 10, 15].map(m => opt('mins', m, m + ' د')).join('') + '</div>' +
     '<div class="srow"><span>ترجع بعد</span>' + [5, 10, 15].map(m => opt('respawn', m, m + ' ث')).join('') + '</div>' +
-    '<div class="srow"><span>يرجع الدم</span>' + opt('regen', 1, 'إي') + opt('regen', 0, 'لا') + '</div>';
+    '<div class="srow"><span>يرجع الدم</span>' + opt('regen', 1, 'إي') + opt('regen', 0, 'لا') + '</div>' +
+    '<div class="srow"><span>تحقق اللبس</span>' + opt('strict', 1, 'إي (أدق)') + opt('strict', 0, 'لا (أي شخص ينحسب)') + '</div>';
   if (host) for (const b of $$('#settings [data-k]')) b.onclick = () => {
     Sfx.play('tap');
     const v = b.dataset.k === 'mode' ? b.dataset.v : +b.dataset.v;
@@ -234,7 +235,7 @@ function similarPairs(list, tm) {
     const a = list[i], b = list[j];
     if (tm && a.t === b.t) continue;
     const sa = a.me ? Vn.unpack(a.sig) : a.sig, sb = b.me ? Vn.unpack(b.sig) : b.sig;
-    if (sa && sb && Vn.similarity(sa, sb) > 0.72) out.push([a.name, b.name]);
+    if (sa && sb && Vn.similarity(sa, sb) > 0.5) out.push([a.name, b.name]);
   }
   return out;
 }
@@ -258,6 +259,9 @@ $('#startBtn').onclick = async () => {
   if (!room || !room.isHost) return;
   const list = room.online();
   if (list.length < 2 && !(await confirmBox('أنت لحالك بالغرفة. تبدأ كذا؟', 'إي ابدأ', 'أنتظر'))) return;
+  const noSig = list.filter(p => !p.sig).map(p => p.name);
+  if (noSig.length && list.length >= 2 && room.game.strict !== 0 &&
+    !(await confirmBox(noSig.join(' و') + (noSig.length > 1 ? ' ما سجّلوا لبسهم' : ' ما سجّل لبسه') + '. اللعبة ما تقدر تتأكد منه، فأي شخص ما تعرفه بينحسب إنه هو. تبدأ كذا؟', 'إي ابدأ', 'خله يسجّل'))) return;
   if (room.game.mode === 'teams') {
     const n = { a: 0, b: 0 }; for (const p of list) n[p.t === 'b' ? 'b' : 'a']++;
     if (list.length >= 2 && (!n.a || !n.b) && !(await confirmBox('كل اللاعبين بنفس الفريق! تبدأ كذا؟', 'إي', 'لا'))) return;
@@ -334,7 +338,7 @@ async function startScan() {
   if (!(await needVision('scan'))) { Cam.stop(); show(room ? 'room' : 'home'); if (room) renderRoom(); return; }
   const cv = $('#fx'), c = cv.getContext('2d'), det = document.createElement('canvas'), dc = det.getContext('2d', { willReadFrequently: true });
   const hs = [], swatches = [];
-  let running = true, last = 0, raf = 0, done = false;
+  let running = true, last = 0, raf = 0, done = false, lastTune = 0;
   const NEED = 24;
   scanStop = () => { running = false; cancelAnimationFrame(raf); scanStop = null; };
   $('#scanFlip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; hs.length = 0; await Cam.start(facing); };
@@ -347,12 +351,14 @@ async function startScan() {
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     if (!Cam.ready() || done) return;
     const t = performance.now();
-    if (t - last < 90) return;
+    if (t - last < Math.max(90, Vn.gap())) return;          /* الجهاز البطيء ياخذ راحته، عشان الأزرار ما تعلق */
     last = t;
     const L = 448; if (W >= H) { det.width = L; det.height = Math.round((L * H) / W); } else { det.height = L; det.width = Math.round((L * W) / H); }
     const cr = Cam.crop(W, H, 1);
     dc.drawImage(Cam.video, cr.sx, cr.sy, cr.sw, cr.sh, 0, 0, det.width, det.height);
     const poses = Vn.detect(det);
+    /* أول استخدام ثقيل للعين يصير هنا، فنختار أسرع طريقة للجهاز من الحين بدل نص الجولة */
+    if (t - lastTune > 1000) { lastTune = t; Vn.tune(); }
     const mirror = Cam.facing === 'user';
     let best = null;
     for (const lm of poses) { const g = Vn.geom(lm, det.width, det.height); if (g && (!best || g.th > best.g.th)) best = { lm, g }; }
@@ -363,7 +369,7 @@ async function startScan() {
     c.strokeStyle = '#2de2e6'; c.lineWidth = 3; c.fillStyle = 'rgba(45,226,230,.18)';
     c.beginPath(); gs.torso.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); c.fill(); c.stroke();
     c.beginPath(); c.arc(gs.head.x, gs.head.y, gs.head.r, 0, 6.283); c.stroke();
-    const frac = best.g.sw / det.width;
+    const frac = best.g.sw / Math.min(det.width, det.height);      /* نسبةً للضلع القصير، عشان التسجيل بالعرض ما يطلب قرب زايد */
     if (frac < 0.14) { ui.textContent = 'قرّب شوي'; return; }
     const sig = Vn.signature(dc.getImageData(0, 0, det.width, det.height), best.g);
     if (!sig) { ui.textContent = 'خل صدرك يبان كامل'; return; }
