@@ -25,7 +25,7 @@ const EMOTE_FB = ['تعال!', 'شكراً', 'يلا', 'انتبه'];
 const RARITY = { common: 'عادي', rare: 'نادر', epic: 'أسطوري' };
 const OPTS = [['sfx', 'الأصوات'], ['shake', 'اهتزاز الشاشة'], ['vibe', 'اهتزاز الجوال'], ['autoAim', 'تصويب تلقائي'], ['autoFire', 'ضرب تلقائي'], ['stickFix', 'دائرة التحريك بالزاوية'], ['full', 'ملء الشاشة']];
 const T = {
-  lbWait: 'استنى صاحب الغرفة يبدأ', raceBusy: 'فيه سباق شغّال، استنى يخلص', rcWin: 'فزت بالسباق!', rcPlace: 'مركزك بالسباق: ', rcMine: 'خلصت جولتك', rcHd: 'السباق',
+  lbWait: 'استنى صاحب الغرفة يبدأ', raceBusy: 'فيه سباق شغّال، استنى يخلص', rcWin: 'فزت بالسباق!', rcTie: 'تعادل!', noName: 'لاعب', rcPlace: 'مركزك بالسباق: ', rcMine: 'خلصت جولتك', rcHd: 'السباق',
   rcPlay: 'يلعب', rcOut: 'طلع', backRoom: 'ارجع للغرفة', again: 'مرة ثانية',
   mate: 'رفيق آلي', mateDesc: 'يقاتل معك ويقوّمك لو طحت', mateOff: 'بدون',
   skins: 'الأشكال', gearSkins: 'أشكال {name}', gearHero: 'بطل مقفول', ptsYou: 'نقاطك', skBase: 'الأصلي', skOn: 'لابسه', skHave: 'عندك',
@@ -74,6 +74,8 @@ function hid(el, on) { on = !!on; if (el && el.hidden !== on) el.hidden = on; }
 function cls(el, c, on) { on = !!on; const k = '_c' + c; if (el && el[k] !== on) { el[k] = on; el.classList.toggle(c, on); } }
 function sty(el, k, v) { const m = el._s || (el._s = {}); if (m[k] !== v) { m[k] = v; el.style.setProperty(k, v); } }
 function mk(tag, c, text) { const e = doc.createElement(tag); if (c) e.className = c; if (text != null) e.textContent = text; return e; }
+/* اسم لاعب: يبقى مثل ما كتبه صاحبه (النسخة الإنجليزية ما تترجمه لو صادف كلمة من اللعبة) */
+function keep(e) { e.setAttribute('data-keep', ''); return e; }
 function shake(el) { if (!el) return; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
 function mmss(s) { s = Math.max(0, Math.round(num(s))); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
@@ -363,7 +365,7 @@ function lobby(l) {
       if (!r) { li.classList.add('empty'); li.appendChild(mk('span', 'sn', T.slotWait)); E.lbSlots.appendChild(li); continue; }
       if (r.conn === false) li.classList.add('off');
       const sb = mk('span', 'sb'); sb.appendChild(heroCv(null, r.hero, s, s === me, false, r.sk)); li.appendChild(sb);
-      const si = mk('span', 'si'); si.appendChild(mk('span', 'sn', r.name || 'لاعب')); const tn = r.conn !== false && data().titleName ? data().titleName(r.tt) : '';      /* اللي له لقب: لقبه بدل اسم البطل (البطل باين من صورته) */
+      const si = mk('span', 'si'); si.appendChild(keep(mk('span', 'sn', r.name || T.noName))); const tn = r.conn !== false && data().titleName ? data().titleName(r.tt) : '';      /* اللي له لقب: لقبه بدل اسم البطل (البطل باين من صورته) */
       const sm = mk('small', tn ? 'tt' : '', r.conn === false ? T.gone : tn || heroOf(heroId(r.hero)).name);
       si.appendChild(sm); li.appendChild(si);
       if (s === me) li.appendChild(mk('span', 'you', T.you));
@@ -390,7 +392,7 @@ function floorName(depth, name) {
 function over(o) {
   o = o || {}; st.over = o;
   const rc = o.race && Array.isArray(o.race.rows) ? o.race : null;
-  { const di = diffIx(o.diff); tx(E.ovTitle, rc ? (!rc.done ? T.rcMine : num(rc.place) === 1 ? T.rcWin : T.rcPlace + Math.round(num(rc.place))) : o.daily ? T.daily : T.over + (di > 0 ? ' · ' + diffs()[di].name : '')); }
+  { const di = diffIx(o.diff); tx(E.ovTitle, rc ? (!rc.done ? T.rcMine : rc.tie ? T.rcTie : num(rc.place) === 1 ? T.rcWin : T.rcPlace + Math.round(num(rc.place))) : o.daily ? T.daily : T.over + (di > 0 ? ' · ' + diffs()[di].name : '')); }
   tx(E.ovWave, num(o.wave)); tx(E.ovFloor, floorName(o.depth, o.floorName)); tx(E.ovKills, num(o.kills)); tx(E.ovGold, num(o.gold)); tx(E.ovTime, mmss(o.time));
   hid(E.ovNew, !o.isBest);
   const best = num(o.best && typeof o.best === 'object' ? o.best.wave : o.best);
@@ -407,10 +409,13 @@ function over(o) {
     const hd = mk('li', 'hd'); hd.appendChild(mk('span', '', T.rcHd));
     for (const t of ['الموجة', 'وحوش', '']) hd.appendChild(mk('b', '', t));
     ul.appendChild(hd);
-    rc.rows.forEach((m, i) => {
+    /* الرقم = المركز الفعلي: اللي تساووا بالموجة والوحوش لهم نفس الرقم */
+    const rank = m => 1 + rc.rows.filter(q => q && (num(q.wave) > num(m.wave) || (num(q.wave) === num(m.wave) && num(q.kills) > num(m.kills)))).length;
+    rc.rows.forEach(m => {
       if (!m) return;
       const li = mk('li', 's' + (num(m.slot) & 3) + (m.me ? ' me' : ''));
-      li.appendChild(mk('span', '', (i + 1) + '. ' + (m.name || 'لاعب')));
+      const c = mk('span', 'rn'), pn = keep(mk('span', 'pn', m.name || T.noName)); pn.dir = 'auto';
+      c.appendChild(mk('i', '', rank(m) + '. ')); c.appendChild(pn); li.appendChild(c);
       li.appendChild(mk('b', '', Math.round(num(m.wave)))); li.appendChild(mk('b', '', Math.round(num(m.kills))));
       li.appendChild(mk('b', 'st', m.out ? T.rcOut : m.over ? '' : T.rcPlay));
       ul.appendChild(li);
@@ -423,7 +428,7 @@ function over(o) {
     for (const m of mates) {
       if (!m) continue;
       const li = mk('li', 's' + (num(m.slot) & 3) + (num(m.slot) === me ? ' me' : ''));
-      li.appendChild(mk('span', '', (m.name || 'لاعب') + ' · ' + heroOf(heroId(m.hero)).name));
+      li.appendChild(keep(mk('span', '', (m.name || T.noName) + ' · ' + heroOf(heroId(m.hero)).name)));
       for (const k of ['kills', 'revives', 'healed']) li.appendChild(mk('b', '', Math.round(num(m[k]))));
       ul.appendChild(li);
     }
@@ -441,7 +446,7 @@ function resultCard(o) {
   for (let r = 0; r * 60 < W; r++) for (let x = (r & 1 ? -60 : 0); x < W; x += 120) g.fillRect(x + 3, r * 60 + 3, 114, 54);
   g.fillStyle = '#feae34'; g.fillRect(0, 0, W, 16); g.fillRect(0, W - 16, W, 16); g.fillRect(0, 0, 16, W); g.fillRect(W - 16, 0, 16, W);
   g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const en = !!(SRD.L && SRD.L.en); try { g.direction = en ? 'ltr' : 'rtl'; } catch (e) { /* قديم */ }
-  const text = (s, y, font, col, sh) => { if (en) s = SRD.L.t(String(s)); g.font = font; if (sh) { g.fillStyle = sh; g.fillText(s, W / 2, y + 10); } g.fillStyle = col; g.fillText(s, W / 2, y); };
+  const text = (s, y, font, col, sh) => { if (en) s = SRD.L.t(String(s)); s = String(s).replace(/[\u2068\u2069]/g, ''); g.font = font; if (sh) { g.fillStyle = sh; g.fillText(s, W / 2, y + 10); } g.fillStyle = col; g.fillText(s, W / 2, y); };
   text('سراديب', 200, '900 190px ' + px, '#feae34', '#b86f50');
   text('وصلت الموجة', 300, '700 56px ' + tx2, '#c0cbdc');
   text(String(Math.round(num(o.wave))), 560, '900 300px ' + px, '#fee761', '#f77622');
@@ -450,7 +455,7 @@ function resultCard(o) {
     const k = Math.floor(250 / hc.height) || 1; g.imageSmoothingEnabled = false;
     g.drawImage(hc, Math.round(W / 2 - hc.width * k / 2), 610, hc.width * k, hc.height * k);
   }
-  text((st.prof.name || 'لاعب') + ' · ' + heroOf(hero).name, 930, '800 64px ' + tx2, '#ffffff');
+  text('\u2068' + String(st.prof.name || T.noName).replace(/[\u2066-\u2069]/g, '') + '\u2069 · ' + heroOf(hero).name, 930, '800 64px ' + tx2, '#ffffff');
   text((o.daily ? T.daily + '  ·  ' : diffIx(o.diff) > 0 ? diffs()[diffIx(o.diff)].name + '  ·  ' : '') + floorName(o.depth, o.floorName) + '  ·  ' + Math.round(num(o.kills)) + ' وحش  ·  ' + mmss(o.time), 1000, '700 44px ' + tx2, '#c0cbdc');
   g.direction = 'ltr'; text(location.host + location.pathname.replace(/\/(index\.html)?$/, ''), 1048, '700 30px ' + tx2, '#8b9bb4');
   return cv;
@@ -545,7 +550,7 @@ function board(b) {
   E.bdRows.textContent = '';
   if (ok) for (const r of rows) {
     if (!r) continue;
-    const li = mk('li', r.me ? 'me' : ''); li.appendChild(mk('span', '', r.name || 'لاعب'));
+    const li = mk('li', r.me ? 'me' : ''); li.appendChild(keep(mk('span', '', r.name || T.noName)));
     const w = mk('b', '', T.wave + ' '); w.appendChild(mk('span', 'num', num(r.wave))); li.appendChild(w);
     E.bdRows.appendChild(li);
   }
@@ -638,9 +643,9 @@ function buildOpts() {
 function sheetPause(mode, on) {
   if (on) {
     st.sheetMode = mode; const p = mode === 'pause';
-    tx(E.psTitle, p ? 'استراحة' : 'الإعدادات'); hid(E.psNote, !(p && st.coop));
+    tx(E.psTitle, p ? 'استراحة' : 'الإعدادات'); hid(E.psNote, !(p && inRoom()));
     hid(E.bResume, !p); hid(E.bLeave, !p); hid(E.bSetClose, p);
-    tx(E.bLeave, st.coop ? 'اطلع من الغرفة' : 'اطلع من الجولة');
+    tx(E.bLeave, inRoom() ? 'اطلع من الغرفة' : 'اطلع من الجولة');
     syncOpts();
   }
   hid(E.shPause, !on);
@@ -656,7 +661,8 @@ function paused(on) {
 }
 function askPause() { if (st.screen !== 'game' || st.pauseOpen) return; paused(true); act('pause'); }
 function askResume() { if (!st.pauseOpen) return; paused(false); act('resume'); }
-function confirmLeave() { tx(E.cfText, st.coop ? T.leaveCoop : T.leaveSolo); hid(E.shConfirm, false); }
+const inRoom = () => st.coop && !(st.hud && st.hud.solo);           /* مع الرفيق الآلي فيه «ربع» بس ما فيه غرفة، واللعبة توقف */
+function confirmLeave() { tx(E.cfText, inRoom() ? T.leaveCoop : T.leaveSolo); hid(E.shConfirm, false); }
 function closeEmote() { if (E.emoteMenu && !E.emoteMenu.hidden) { hid(E.emoteMenu, true); E.bEmote.setAttribute('aria-expanded', 'false'); E.bEmote.classList.remove('on'); } }
 function sendEmote(i) { closeEmote(); act('emote', { i }); }
 function onEsc() {
@@ -718,14 +724,14 @@ function hud(h) {
     E.mates._sig = sig; E.mates.textContent = '';
     for (const m of mates) {
       const li = mk('li', 's' + (m ? num(m.slot) & 3 : 0));
-      li.appendChild(mk('span', 'mn')); const mb = mk('span', 'mb'); mb.appendChild(mk('i')); li.appendChild(mb); li.appendChild(mk('span', 'ms'));
+      li.appendChild(keep(mk('span', 'mn'))); const mb = mk('span', 'mb'); mb.appendChild(mk('i')); li.appendChild(mb); li.appendChild(mk('span', 'ms'));
       E.mates.appendChild(li);
     }
   }
   for (let i = 0; i < mates.length; i++) {
     const m = mates[i] || {}, li = E.mates.children[i]; if (!li) break;
     const off = m.conn === false;
-    tx(li.children[0], m.name || 'لاعب');
+    tx(li.children[0], m.name || T.noName);
     sty(li.children[1].firstChild, 'width', Math.round(clamp(num(m.hp) / Math.max(1, num(m.maxHp, 1)), 0, 1) * 100) + '%');
     tx(li.children[2], off ? T.gone : m.tag ? m.tag : m.down ? T.down : m.afk ? T.afk : '');
     cls(li, 'down', !!m.down && !off); cls(li, 'off', off || !!m.afk);

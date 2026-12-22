@@ -109,10 +109,17 @@ function create(o) {
         if (dHu > 120) { const h = toward(me, hu.x, hu.y), k = hyp(h[0], h[1]) || 1; mv = [mv[0] + h[0] / k, mv[1] + h[1] / k]; }
       }
       /* القدرة الخاصة */
-      if (hero === 'knight') out.special = nd > 14 && nd < 70;
+      if (hero === 'knight') {            /* الاندفاع يمشي باتجاه الحركة: نوجّهها للوحش لحظة الضغط */
+        out.special = nd > 14 && nd < 70 && W.walkLos(s.map, me.x, me.y, near.x, near.y);
+        if (out.special && me.spT < 0.12 && !(low && close >= 3)) mv = [Math.cos(a), Math.sin(a)];
+      }
       else if (hero === 'brave') out.special = close >= 2 || boss;
       else if (hero === 'archer') out.special = nd < 120;
-      else if (hero === 'mage') out.special = nd < sp.range;
+      else if (hero === 'mage') {         /* النيزك: على وحشين أو أكثر داخل المدى، أو وحش ثقيل */
+        let c = 0, big = false;
+        for (const m of s.monsters) if (m.type !== 'pot' && !m.dead && m.st !== 'spawn' && !m.pred && hyp(m.x - me.x, m.y - me.y) <= sp.range) { c++; if (m.boss || m.hp > 2 * hd.atk.dmg) big = true; }
+        out.special = c >= 2 || big;
+      }
       else if (hero === 'healer') {
         const need = hu.hp < hu.maxHp * 0.6 || me.hp < me.maxHp * 0.5;
         if (need && dHu > sp.r - 10 && hu.hp < hu.maxHp * 0.6) mv = toward(me, hu.x, hu.y);
@@ -152,9 +159,9 @@ function create(o) {
     if (!sh.open) { shopDone = false; return; }
     if (shopDone || sh.ready) return;
     const me = s.me;
-    if (me.hp < me.maxHp * 0.5 && !sh.free) s.buyPotion();
+    if (me.hp < me.maxHp * 0.5) s.buyPotion();
     for (let guard = 0; guard < 8; guard++) {
-      const k = sh.cards.map((q, i) => [q, i]).filter(([q]) => !q.sold && (q.free || q.price <= me.gold)).sort((a, b) => b[0].price - a[0].price)[0];
+      const k = sh.cards.map((q, i) => [q, i]).filter(([q]) => !q.sold && (sh.free || q.price <= me.gold)).sort((a, b) => b[0].price - a[0].price)[0];
       if (!k || !s.buy(k[1])) break;
     }
     s.setReady(true); shopDone = true;

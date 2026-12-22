@@ -442,7 +442,8 @@ const EN = {
   "بطلك للجولة الجاية": "Your hero for the next run",
   "الصعوبة": "Difficulty",
   "قدرته": "Ability",
-  "وحش": "kills"
+  "وحش": "kills",
+  "تعادل!": "It's a tie!"
 };
 const AR = /[\u0600-\u06FF]/, RUN = /[\u0600-\u06FF]+(?:[ \u00A0][\u0600-\u06FF]+)*/g, KEY = 'saradeeb.lang';
 let lang = 'ar';
@@ -459,6 +460,7 @@ function look(core) {
 }
 function t(s) {
   if (lang !== 'en' || typeof s !== 'string' || !AR.test(s)) return s;
+  if (s.indexOf('\u2068') >= 0) return s.split(/(\u2068[^\u2069]*\u2069?)/).map((p, i) => (i & 1 ? p : t(p))).join('');      /* اللي بين علامتي العزل اسم لاعب: يبقى مثل ما هو */
   let r = cache.get(s);
   if (r !== undefined) return r;
   const core = s.trim(), a = s.indexOf(core);

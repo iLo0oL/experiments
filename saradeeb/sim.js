@@ -127,7 +127,9 @@ function resetRun() {
 function playersConn() { let n = 0; for (const h of sim.players) if (h && h.conn) n++; return n; }
 /* البشر بس: الرفيق الآلي ما يحط وقت على الدكان */
 function humansConn() { let n = 0; for (const h of sim.players) if (h && h.conn && !h.bot) n++; return n; }
-function counted(h) { return !!h && h.conn && !h.afk && (h.me || h.bot || sim.lt - h.lastP < 1.5); }      /* الرفيق الآلي على نفس الجهاز، دايم موجود */
+function hasBot() { for (const p of sim.players) if (p && p.bot) return true; return false; }
+/* الغايب ما ينحسب (الوحوش تتركه والدكان ما ينتظره)، إلا بالسباق ومع الرفيق الآلي: هناك ما فيه لاعب غيره يكمّل، فيبقى محسوب */
+function counted(h) { return !!h && h.conn && (!h.afk || sim.race || (h.me && hasBot())) && (h.me || h.bot || sim.lt - h.lastP < 1.5); }      /* الرفيق الآلي على نفس الجهاز، دايم موجود */
 function countPlayers() { let n = 0; for (const h of sim.players) if (counted(h)) n++; return Math.max(1, n); }
 function findMon(id) { const a = sim.monsters; for (let i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
 function hittable(m) { return m.st !== 'spawn' && !m.dead; }
@@ -940,21 +942,35 @@ function creditGold() {
 /* ================================================================ السوق (خاص بكل لاعب) */
 function rollCards() {
   const h = sim.me;
-  const pool = D.upgradeIds.filter(id => {
+  const can = id => {
     const u = D.upgrades[id];
     if (u.once && my.ups[id]) return false;
     if (u.cap && (my.ups[id] || 0) >= u.cap) return false;
     return !u.heroes || u.heroes.includes(h.hero);
-  });
-  /* تحدي اليوم: كروت الدكان من بذرة اليوم (نفس الموجة ونفس عدد التبديلات = نفس الكروت لكل اللاعبين) */
-  const rnd = sim.daily || sim.race ? W.rng(W.mix(sim.seed, sim.wave, 0x5B0B + my.rerolls)) : rand;
+  };
+  const rarOf = rr => (rr < R.rarity.common ? 'common' : rr < R.rarity.common + R.rarity.rare ? 'rare' : 'epic');
+  const card = (id, rar) => ({ id, rarity: rar, price: Math.round(D.upgrades[id].base[rar] * (1 + R.priceStep * my.bought)), sold: false });
   const cards = [];
+  if (sim.daily || sim.race) {
+    /* تحدي اليوم والسباق: الكروت من البذرة (نفس الموجة ونفس عدد التبديلات = نفس الكروت لكل اللاعبين).
+       كل خانة لها بذرتها وتسحب من القائمة الكاملة، فاللي ما يقدر ياخذ تطويرة (عنده، أو وصل حدّها) تتغير عليه خانتها بس، مو كل الدكاكين اللي بعدها. */
+    const all = D.upgradeIds;
+    for (let slot = 0; slot < 3; slot++) {
+      const rnd = W.rng(W.mix(sim.seed, sim.wave, 0x5B0B + my.rerolls * 4 + slot));
+      for (let guard = 0; guard < 40; guard++) {
+        const id = all[(rnd() * all.length) | 0], rar = rarOf(rnd() * 100);
+        if (!can(id) || D.upgrades[id].val[rar] === undefined || cards.some(c => c.id === id)) continue;
+        cards.push(card(id, rar)); break;
+      }
+    }
+    return cards;
+  }
+  const pool = D.upgradeIds.filter(can);
   for (let guard = 0; cards.length < 3 && pool.length && guard < 40; guard++) {
-    const k = (rnd() * pool.length) | 0, id = pool[k], u = D.upgrades[id], rr = rnd() * 100;
-    const rar = rr < R.rarity.common ? 'common' : rr < R.rarity.common + R.rarity.rare ? 'rare' : 'epic';
-    if (u.val[rar] === undefined) continue;
+    const k = (rand() * pool.length) | 0, id = pool[k], rar = rarOf(rand() * 100);
+    if (D.upgrades[id].val[rar] === undefined) continue;
     pool.splice(k, 1);
-    cards.push({ id, rarity: rar, price: Math.round(u.base[rar] * (1 + R.priceStep * my.bought)), sold: false });
+    cards.push(card(id, rar));
   }
   return cards;
 }
