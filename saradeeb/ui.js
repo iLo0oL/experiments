@@ -25,6 +25,7 @@ const EMOTE_FB = ['تعال!', 'شكراً', 'يلا', 'انتبه'];
 const RARITY = { common: 'عادي', rare: 'نادر', epic: 'أسطوري' };
 const OPTS = [['sfx', 'الأصوات'], ['shake', 'اهتزاز الشاشة'], ['vibe', 'اهتزاز الجوال'], ['autoAim', 'تصويب تلقائي'], ['autoFire', 'ضرب تلقائي'], ['stickFix', 'دائرة التحريك بالزاوية'], ['full', 'ملء الشاشة']];
 const T = {
+  mate: 'رفيق آلي', mateDesc: 'يقاتل معك ويقوّمك لو طحت', mateOff: 'بدون',
   skins: 'الأشكال', gearSkins: 'أشكال {name}', gearHero: 'بطل مقفول', ptsYou: 'نقاطك', skBase: 'الأصلي', skOn: 'لابسه', skHave: 'عندك',
   gearOpen: 'افتح {name}', gearShort: 'ناقصك {n}', gearHint: 'كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.', locked: 'مقفول',
   ovPts: 'نقاط الجولة:', ovPtsAll: 'معك', stPts: 'نقاطك',
@@ -287,6 +288,7 @@ function profile(p) {
   if ('pts' in p) pr.pts = num(p.pts);
   if ('own' in p) pr.own = p.own || {};
   if ('skin' in p) pr.skin = p.skin || {};
+  if ('mate' in p) pr.mate = p.mate || '';
   if (E.shGear && !E.shGear.hidden) renderGear();
   if (E.shBoard && !E.shBoard.hidden && st.bdKind === 'me') myStats();
   if (doc.activeElement !== E.inName && E.inName.value !== pr.name) E.inName.value = pr.name;
@@ -388,7 +390,8 @@ function over(o) {
   const best = num(o.best && typeof o.best === 'object' ? o.best.wave : o.best);
   hid(E.ovBest, !best || o.isBest);
   if (best) { E.ovBest.textContent = o.daily ? 'أحسن رقم لك اليوم: الموجة ' : 'أحسن رقم لك: الموجة '; E.ovBest.appendChild(mk('b', 'num', best)); }
-  hid(E.ovRank, !o.rank);
+  hid(E.ovRank, !o.rank && !o.note);
+  if (!o.rank && o.note) E.ovRank.textContent = o.note;
   if (o.rank) { E.ovRank.textContent = o.daily ? 'ترتيبك اليوم: ' : 'ترتيبك هالأسبوع: '; E.ovRank.appendChild(mk('b', 'num', '#' + o.rank)); }
   { const pts = Math.round(num(o.pts)); hid(E.ovPts, !(pts > 0));
     if (pts > 0) { E.ovPts.textContent = T.ovPts + ' '; E.ovPts.appendChild(mk('b', 'num', '+' + pts)); E.ovPts.appendChild(doc.createTextNode(' · ' + T.ovPtsAll + ' ')); E.ovPts.appendChild(mk('b', 'num', Math.round(num(o.ptsAll)))); } }
@@ -475,6 +478,20 @@ function openDiff(mode) {
     });
     E.dfList.appendChild(b);
   });
+  if (mode !== 'lobby') {         /* الرفيق الآلي: ضغطة تبدّل بطله (بدون ← بطل ← بطل…) */
+    const b = mk('button', 'btn df mt'); b.type = 'button'; b.id = 'bMate'; b.dataset.snd = 'none';
+    const draw = () => {
+      const cur = st.prof.mate && !heroLocked(st.prof.mate) ? st.prof.mate : '';
+      b.textContent = ''; cls(b, 'on', !!cur);
+      b.appendChild(mk('b', '', T.mate)); b.appendChild(mk('small', '', T.mateDesc)); b.appendChild(mk('i', '', cur ? heroOf(cur).name : T.mateOff));
+    };
+    b.addEventListener('click', () => {
+      const list = [''].concat(heroIds().filter(h => !heroLocked(h))), cur = st.prof.mate || '';
+      st.prof.mate = list[(Math.max(0, list.indexOf(cur)) + 1) % list.length];
+      sfx('ui_click'); act('mate', { hero: st.prof.mate }); draw();
+    });
+    draw(); E.dfList.appendChild(b);
+  }
   hid(E.shDiff, false);
 }
 function buildBoardDiffs() {

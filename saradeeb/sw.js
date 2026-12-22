@@ -1,6 +1,6 @@
 // سراديب: يحفظ ملفات اللعبة عشان تفتح بدون نت
 const C='saradeeb-v1';
-const SHELL=['./','./index.html','./data.js','./world.js','./mobs.js','./sim.js','./session.js','./net.js','./art.js','./art-chars.js','./art-world.js','./art-deep.js','./audio.js','./render.js','./ui.js','./main.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./fonts/px-arabic.woff2'];
+const SHELL=['./','./index.html','./data.js','./world.js','./mobs.js','./sim.js','./mate.js','./session.js','./net.js','./art.js','./art-chars.js','./art-world.js','./art-deep.js','./audio.js','./render.js','./ui.js','./main.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./fonts/px-arabic.woff2'];
 // نفس رابط الخطوط اللي بالصفحة بالضبط
 const FONTS='https://fonts.googleapis.com/css2?family=Handjet:wght@500..900&family=Tajawal:wght@500;700;800&display=swap';
 // كل ملف لحاله: لو واحد ما نزل ما يخرب الباقي، ويتعبّى بعدين من الجلب العادي تحت
