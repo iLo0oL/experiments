@@ -79,7 +79,7 @@ function renderHome() {
   const st = S.stats;
   $('#homeStats').innerHTML = st.games || st.best
     ? '<span>🎮 ' + st.games + ' جولة</span><span>💥 ' + st.kills + ' طيحة</span><span>🏆 ' + st.wins + ' فوز</span><span>🛸 أعلى تدريب ' + st.best + '</span>'
-    : '<span>جديد؟ اقرأ «طريقة اللعب» أول 👇</span>';
+    : '<span>جديد؟ اقرأ «طريقة اللعب» أول 👆</span>';
   $('#sndBtn').textContent = Sfx.on ? '🔊' : '🔈';
   $('#homeWpn').innerHTML = Object.keys(WEAPONS).map(k => '<button data-w="' + k + '" class="' + (S.w === k ? 'on' : '') + '" style="--c:' + WEAPONS[k].col + '" title="' + esc(WEAPONS[k].desc) + '">' + WEAPONS[k].ico + ' ' + WEAPONS[k].name + '</button>').join('');
   for (const b of $$('#homeWpn [data-w]')) b.onclick = () => { S.w = b.dataset.w; save(); Sfx.play('tap'); renderHome(); };
@@ -116,12 +116,18 @@ function makeRoom() {
   room.onevent = ev => Game.onEvent(ev);
   room.onstatus = (s, why) => {
     const chip = $('#netChip');
-    if (chip) chip.textContent = s === 'in' ? '🟢 متصل' : s === 'reconnecting' ? '🟡 نعيد الاتصال…' : s === 'connecting' ? '⚪ نتصل…' : '🔴 مو متصل';
+    if (chip) chip.textContent = s === 'in' ? (ownServer() ? '🟢 متصل بسيرفرنا' : '🟡 متصل بسيرفر عام (احتياطي)') : s === 'reconnecting' ? '🟡 نعيد الاتصال…' : s === 'connecting' ? '⚪ نتصل…' : '🔴 مو متصل';
     if (s === 'reconnecting') toast('النت ضعيف، نحاول نرجع…');
     if (s === 'failed' && why === 'offline' && screen !== 'home') { toast('انقطع الاتصال بالغرفة', 4000); exitToHome(); }
   };
   return room;
 }
+/* أول خانة برمز الغرفة = رقم السيرفر: 1 سيرفرنا على Railway، والباقي سيرفرات عامة احتياط */
+const ownServer = () => !!(room && room.code && room.code[0] === '1');
+$('#netChip').onclick = () => {
+  if (!room || room.status !== 'in') return;
+  toast(ownServer() ? 'الغرفة على سيرفرنا الخاص، وهو الأسرع والأثبت' : 'سيرفرنا ما رد وقت انسوّت الغرفة، فاستخدمنا سيرفر عام. يشتغل عادي بس ممكن يبطي أو يقطع', 4500);
+};
 function busy(msg) { const b = $('#loading'); b.hidden = false; b.innerHTML = '<div class="spin"></div><p>' + esc(msg) + '</p>'; }
 function unbusy() { $('#loading').hidden = true; }
 
