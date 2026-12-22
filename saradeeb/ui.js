@@ -68,6 +68,7 @@ const act = (a, p) => { if (st.cb) st.cb(a, p); };
 const sfx = n => { const a = SRD.Audio; if (a && a.sfx) { try { a.sfx(n); } catch (e) { /* ساكت */ } } };
 
 /* كتابة للصفحة بس لما القيمة تتغير (hud ينادى كل فريم) */
+if (SRD.L) { SRD.L.deep(T); SRD.L.deep(OPTS); }          /* النسخة الإنجليزية */
 function tx(el, v) { v = String(v == null ? '' : v); if (el && el._t !== v) { el._t = v; el.textContent = v; } }
 function hid(el, on) { on = !!on; if (el && el.hidden !== on) el.hidden = on; }
 function cls(el, c, on) { on = !!on; const k = '_c' + c; if (el && el[k] !== on) { el[k] = on; el.classList.toggle(c, on); } }
@@ -439,8 +440,8 @@ function resultCard(o) {
   g.fillStyle = '#211d33';
   for (let r = 0; r * 60 < W; r++) for (let x = (r & 1 ? -60 : 0); x < W; x += 120) g.fillRect(x + 3, r * 60 + 3, 114, 54);
   g.fillStyle = '#feae34'; g.fillRect(0, 0, W, 16); g.fillRect(0, W - 16, W, 16); g.fillRect(0, 0, 16, W); g.fillRect(W - 16, 0, 16, W);
-  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; try { g.direction = 'rtl'; } catch (e) { /* قديم */ }
-  const text = (s, y, font, col, sh) => { g.font = font; if (sh) { g.fillStyle = sh; g.fillText(s, W / 2, y + 10); } g.fillStyle = col; g.fillText(s, W / 2, y); };
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const en = !!(SRD.L && SRD.L.en); try { g.direction = en ? 'ltr' : 'rtl'; } catch (e) { /* قديم */ }
+  const text = (s, y, font, col, sh) => { if (en) s = SRD.L.t(String(s)); g.font = font; if (sh) { g.fillStyle = sh; g.fillText(s, W / 2, y + 10); } g.fillStyle = col; g.fillText(s, W / 2, y); };
   text('سراديب', 200, '900 190px ' + px, '#feae34', '#b86f50');
   text('وصلت الموجة', 300, '700 56px ' + tx2, '#c0cbdc');
   text(String(Math.round(num(o.wave))), 560, '900 300px ' + px, '#fee761', '#f77622');
@@ -1086,7 +1087,9 @@ function setup() {
   E.grList.addEventListener('click', e => { const b = e.target.closest('.gcard'); if (b) gearPick(+b.dataset.n | 0); });
   on('bGearBuy', gearBuy); on('bGearClose', () => hid(E.shGear, true));
   /* الاتصال والغرفة والنهاية */
-  on('bCancel', () => act('leave')); on('bStart', () => { autoFull(); act('start'); }); on('bRace', () => { autoFull(); act('race'); }); on('bDiff', () => openDiff('lobby')); on('bDiffClose', () => hid(E.shDiff, true)); on('bLobLeave', () => act('leave'));
+  on('bCancel', () => act('leave')); on('bStart', () => { autoFull(); act('start'); });
+  { const en = !!(SRD.L && SRD.L.en); E.bLang.textContent = en ? 'العربية' : 'English'; E.bLang.lang = en ? 'ar' : 'en'; E.bLang.dir = en ? 'rtl' : 'ltr';
+    on('bLang', () => { commitName(); if (SRD.L) SRD.L.set(en ? 'ar' : 'en'); }); } on('bRace', () => { autoFull(); act('race'); }); on('bDiff', () => openDiff('lobby')); on('bDiffClose', () => hid(E.shDiff, true)); on('bLobLeave', () => act('leave'));
   on('bCopy', copyCode); on('bShare', () => act('share'));
   on('bAgain', () => { autoFull(); act('again'); }); on('bMenu', () => act('leave')); on('bShareRes', shareResult);
   /* داخل اللعبة */

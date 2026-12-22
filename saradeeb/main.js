@@ -18,7 +18,7 @@ function loadProfile() {
   try { p = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* أول مرة */ }
   if (!p || typeof p !== 'object') p = {};
   if (!/^[a-z0-9]{6,24}$/.test(p.pid || '')) p.pid = rid(12);
-  if (typeof p.name !== 'string' || !p.name.trim()) p.name = 'بطل' + Math.floor(10 + Math.random() * 90);
+  if (typeof p.name !== 'string' || !p.name.trim()) p.name = (SRD.L ? SRD.L.t('بطل') : 'بطل') + Math.floor(10 + Math.random() * 90);
   if (!D.heroes[p.hero]) p.hero = 'knight';
   /* التقدم الدائم: نقاط تتجمع من كل جولة + اللي انفتح فيها (h:بطل، s:بطل:رقم الشكل) + الشكل المختار لكل بطل */
   if (!p.own || typeof p.own !== 'object') p.own = {};
@@ -455,7 +455,7 @@ function onAction(a, p) {
 }
 function share() {
   if (!sess || !sess.code) return;
-  const url = location.origin + location.pathname + '?room=' + sess.code, text = say('shareText', { code: sess.code });
+  const url = location.origin + location.pathname + '?room=' + sess.code + (SRD.L && SRD.L.en ? '&lang=en' : ''), text = say('shareText', { code: sess.code });
   if (navigator.share) navigator.share({ title: 'سراديب', text, url }).catch(() => {});
   else if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + url).then(() => UI.toast('نسخنا الرابط', 'good'), () => {});
 }

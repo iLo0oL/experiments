@@ -84,6 +84,10 @@ ul,ol{list-style:none}
 
 /* القائمة */
 .menu{display:grid;gap:10px}
+.nrow{display:flex;gap:6px;align-items:stretch}.nrow .field{flex:1;min-width:0}.nrow .field input{min-width:0;width:0}
+.lang{flex:none;padding:0 9px 2px;background:var(--n);color:var(--l);border:3px solid var(--d);font:700 14px/1 var(--tx);cursor:pointer}
+html[lang=en] #bSolo.new::after{content:'Daily'}
+html[lang=en] .logo{font-size:min(19vw,15vh,104px)}
 .mA,.mB{display:grid;gap:10px;align-content:start}
 .logo{font:900 min(25vw,15vh,120px)/.9 var(--px);color:var(--gold);text-align:center;text-shadow:0 .045em 0 var(--o),0 .09em 0 var(--O),0 .135em 0 var(--D);padding-bottom:.16em}
 .pitch{text-align:center;font-weight:700;font-size:15px;line-height:1.35;color:var(--l);text-wrap:balance;margin-top:-4px}
@@ -195,7 +199,7 @@ ul,ol{list-style:none}
 /* جوال عمودي قصير (مثل 360×640): كل أزرار القائمة والغرفة تبان بدون سحب */
 @media (orientation:portrait) and (max-height:760px){
   .mA,.mB{gap:7px}
-  .logo{font-size:min(25vw,9.5vh)}
+  .logo{font-size:min(25vw,9.5vh)}html[lang=en] .logo{font-size:min(19vw,9.5vh)}
   .pitch{display:none}
   .picker .sb{height:54px}
   .hinfo{min-height:0;padding:5px 8px 6px}.hinfo small{display:none}
@@ -204,7 +208,7 @@ ul,ol{list-style:none}
 }
 @media (orientation:portrait) and (max-height:600px){
   .hb{display:none}
-  .logo{font-size:min(22vw,8vh)}
+  .logo{font-size:min(22vw,8vh)}html[lang=en] .logo{font-size:min(19vw,8vh)}
   .field{min-height:44px}.field input{height:38px}
   .code{font-size:60px}.codebox{padding:7px 10px 9px;gap:4px}
   .slot{min-height:60px;padding:4px 8px}.slot .sb{height:46px;width:38px}.slot .you{top:-15px;font-size:16px;padding:0 5px 3px}
@@ -670,7 +674,10 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
         <div class="mA">
           <h1 class="logo">سراديب</h1>
           <p class="pitch">انزل تحت الرمل مع ربعك، وشوفوا كم موجة تصمدون.</p>
-          <label class="field"><span>اسمك</span><input id="inName" type="text" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="اكتب اسمك"></label>
+          <div class="nrow">
+            <label class="field"><span>اسمك</span><input id="inName" type="text" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="اكتب اسمك"></label>
+            <button class="lang" id="bLang" type="button" data-snd="none" data-keep lang="en" dir="ltr">English</button>
+          </div>
           <div class="picker" id="pickMenu" role="radiogroup" aria-label="اختر بطلك"></div>
           <p class="hinfo" id="heroInfo" aria-live="polite"></p>
         </div>
@@ -852,6 +859,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
   </div>
 </div>
 
+<script src="i18n.js"></script>
 <script src="data.js"></script>
 <script src="world.js"></script>
 <script src="mobs.js"></script>
