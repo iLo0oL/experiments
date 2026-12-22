@@ -25,6 +25,8 @@ const EMOTE_FB = ['تعال!', 'شكراً', 'يلا', 'انتبه'];
 const RARITY = { common: 'عادي', rare: 'نادر', epic: 'أسطوري' };
 const OPTS = [['sfx', 'الأصوات'], ['shake', 'اهتزاز الشاشة'], ['vibe', 'اهتزاز الجوال'], ['autoAim', 'تصويب تلقائي'], ['autoFire', 'ضرب تلقائي'], ['stickFix', 'دائرة التحريك بالزاوية'], ['full', 'ملء الشاشة']];
 const T = {
+  lbWait: 'استنى صاحب الغرفة يبدأ', raceBusy: 'فيه سباق شغّال، استنى يخلص', rcWin: 'فزت بالسباق!', rcPlace: 'مركزك بالسباق: ', rcMine: 'خلصت جولتك', rcHd: 'السباق',
+  rcPlay: 'يلعب', rcOut: 'طلع', backRoom: 'ارجع للغرفة', again: 'مرة ثانية',
   mate: 'رفيق آلي', mateDesc: 'يقاتل معك ويقوّمك لو طحت', mateOff: 'بدون',
   skins: 'الأشكال', gearSkins: 'أشكال {name}', gearHero: 'بطل مقفول', ptsYou: 'نقاطك', skBase: 'الأصلي', skOn: 'لابسه', skHave: 'عندك',
   gearOpen: 'افتح {name}', gearShort: 'ناقصك {n}', gearHint: 'كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.', locked: 'مقفول',
@@ -370,7 +372,9 @@ function lobby(l) {
     refit();
   }
   setSlot(l.mySlot);
-  hid(E.bStart, !l.isHost); E.bStart.disabled = !l.canStart; hid(E.lbWait, !!l.isHost);
+  { const go = !!l.isHost && !l.busy;          /* سباق شغّال وأنا مو فيه: الكل يستنى */
+    hid(E.lbGo, !go); E.bStart.disabled = !l.canStart; hid(E.bRace, !!l.pub); E.bRace.disabled = !l.canRace;
+    hid(E.lbWait, go); tx(E.lbWait, l.busy ? T.raceBusy : T.lbWait); }
   hid(E.bDiff, !!l.pub); E.bDiff.disabled = !l.isHost; tx(E.bDiff, T.diff + diffs()[diffIx(l.diff)].name);
   if (!l.isHost && st.dfMode === 'lobby') hid(E.shDiff, true);
   syncPickers();
@@ -384,11 +388,12 @@ function floorName(depth, name) {
 }
 function over(o) {
   o = o || {}; st.over = o;
-  { const di = diffIx(o.diff); tx(E.ovTitle, o.daily ? T.daily : T.over + (di > 0 ? ' · ' + diffs()[di].name : '')); }
+  const rc = o.race && Array.isArray(o.race.rows) ? o.race : null;
+  { const di = diffIx(o.diff); tx(E.ovTitle, rc ? (!rc.done ? T.rcMine : num(rc.place) === 1 ? T.rcWin : T.rcPlace + Math.round(num(rc.place))) : o.daily ? T.daily : T.over + (di > 0 ? ' · ' + diffs()[di].name : '')); }
   tx(E.ovWave, num(o.wave)); tx(E.ovFloor, floorName(o.depth, o.floorName)); tx(E.ovKills, num(o.kills)); tx(E.ovGold, num(o.gold)); tx(E.ovTime, mmss(o.time));
   hid(E.ovNew, !o.isBest);
   const best = num(o.best && typeof o.best === 'object' ? o.best.wave : o.best);
-  hid(E.ovBest, !best || o.isBest);
+  hid(E.ovBest, !best || o.isBest || !!rc);           /* بالسباق الجدول أهم من «أحسن رقم» */
   if (best) { E.ovBest.textContent = o.daily ? 'أحسن رقم لك اليوم: الموجة ' : 'أحسن رقم لك: الموجة '; E.ovBest.appendChild(mk('b', 'num', best)); }
   hid(E.ovRank, !o.rank && !o.note);
   if (!o.rank && o.note) E.ovRank.textContent = o.note;
@@ -396,8 +401,20 @@ function over(o) {
   { const pts = Math.round(num(o.pts)); hid(E.ovPts, !(pts > 0));
     if (pts > 0) { E.ovPts.textContent = T.ovPts + ' '; E.ovPts.appendChild(mk('b', 'num', '+' + pts)); E.ovPts.appendChild(doc.createTextNode(' · ' + T.ovPtsAll + ' ')); E.ovPts.appendChild(mk('b', 'num', Math.round(num(o.ptsAll)))); } }
   const mates = Array.isArray(o.mates) ? o.mates : [], ul = E.ovMates; ul.textContent = '';
-  hid(ul, mates.length < 2);
-  if (mates.length >= 2) {
+  hid(ul, mates.length < 2 && !rc);
+  if (rc) {             /* ترتيب السباق: الموجة ثم الوحوش، واللي لسا يلعب مكتوب جنبه */
+    const hd = mk('li', 'hd'); hd.appendChild(mk('span', '', T.rcHd));
+    for (const t of ['الموجة', 'وحوش', '']) hd.appendChild(mk('b', '', t));
+    ul.appendChild(hd);
+    rc.rows.forEach((m, i) => {
+      if (!m) return;
+      const li = mk('li', 's' + (num(m.slot) & 3) + (m.me ? ' me' : ''));
+      li.appendChild(mk('span', '', (i + 1) + '. ' + (m.name || 'لاعب')));
+      li.appendChild(mk('b', '', Math.round(num(m.wave)))); li.appendChild(mk('b', '', Math.round(num(m.kills))));
+      li.appendChild(mk('b', 'st', m.out ? T.rcOut : m.over ? '' : T.rcPlay));
+      ul.appendChild(li);
+    });
+  } else if (mates.length >= 2) {
     const hd = mk('li', 'hd'); hd.appendChild(mk('span', '', 'الربع'));
     for (const t of ['وحوش', 'قوّم', 'عالج']) hd.appendChild(mk('b', '', t));
     ul.appendChild(hd);
@@ -410,7 +427,7 @@ function over(o) {
       ul.appendChild(li);
     }
   }
-  hid(E.bAgain, !o.canRestart);
+  hid(E.bAgain, !o.canRestart); tx(E.bAgain, rc ? T.backRoom : T.again);
   syncPickers();
 }
 
@@ -709,7 +726,7 @@ function hud(h) {
     const off = m.conn === false;
     tx(li.children[0], m.name || 'لاعب');
     sty(li.children[1].firstChild, 'width', Math.round(clamp(num(m.hp) / Math.max(1, num(m.maxHp, 1)), 0, 1) * 100) + '%');
-    tx(li.children[2], off ? T.gone : m.down ? T.down : m.afk ? T.afk : '');
+    tx(li.children[2], off ? T.gone : m.tag ? m.tag : m.down ? T.down : m.afk ? T.afk : '');
     cls(li, 'down', !!m.down && !off); cls(li, 'off', off || !!m.afk);
   }
   /* زر القدرة */
@@ -722,8 +739,9 @@ function hud(h) {
   hid(E.downed, !(play && h.down && !st.shopOpen));
   if (h.down) {
     const rp = clamp(num(h.reviveP), 0, 1);
-    tx(E.dnText, rp > 0 ? T.dnRev : st.coop ? T.dnCoop : T.dnSolo);
-    hid(E.dnBar, !st.coop && rp <= 0); sty(E.dnFill, 'width', Math.round(rp * 100) + '%');
+    const team = st.coop && !h.race;        /* بالسباق كل واحد لحاله: ما أحد يقوّمك */
+    tx(E.dnText, rp > 0 ? T.dnRev : team ? T.dnCoop : T.dnSolo);
+    hid(E.dnBar, !team && rp <= 0); sty(E.dnFill, 'width', Math.round(rp * 100) + '%');
   }
   const lay = (boss ? 1 : 0) + net + mates.length + (play ? 1 : 0);
   if (st.lay !== lay) { st.lay = lay; placeTop(); }
@@ -1068,7 +1086,7 @@ function setup() {
   E.grList.addEventListener('click', e => { const b = e.target.closest('.gcard'); if (b) gearPick(+b.dataset.n | 0); });
   on('bGearBuy', gearBuy); on('bGearClose', () => hid(E.shGear, true));
   /* الاتصال والغرفة والنهاية */
-  on('bCancel', () => act('leave')); on('bStart', () => { autoFull(); act('start'); }); on('bDiff', () => openDiff('lobby')); on('bDiffClose', () => hid(E.shDiff, true)); on('bLobLeave', () => act('leave'));
+  on('bCancel', () => act('leave')); on('bStart', () => { autoFull(); act('start'); }); on('bRace', () => { autoFull(); act('race'); }); on('bDiff', () => openDiff('lobby')); on('bDiffClose', () => hid(E.shDiff, true)); on('bLobLeave', () => act('leave'));
   on('bCopy', copyCode); on('bShare', () => act('share'));
   on('bAgain', () => { autoFull(); act('again'); }); on('bMenu', () => act('leave')); on('bShareRes', shareResult);
   /* داخل اللعبة */

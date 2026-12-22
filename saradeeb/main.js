@@ -90,7 +90,7 @@ let sim = null, sess = null, solo = false, mate = null, paused = false, visit = 
 let acc = 0, last = now(), prevPhase = '', prevShop = false, prevWave = 0, shopSig = '', overShown = false, afkWarned = false;
 let lastAd = '', firstRun = false, hostToastAt = 0;
 
-function destroySim() { sim = null; solo = false; mate = null; paused = false; visit = -1; prevPhase = ''; prevShop = false; overShown = false; UI.paused(false); UI.shop({ open: false }); }
+function destroySim() { sim = null; solo = false; mate = null; race = null; paused = false; visit = -1; prevPhase = ''; prevShop = false; overShown = false; UI.paused(false); UI.shop({ open: false }); }
 function toMenu(toastText, kind) {
   destroySim(); UI.screen('menu'); pushProfile();
   if (toastText) UI.toast(toastText, kind || 'bad');
@@ -134,9 +134,9 @@ function ensureSession() {
   const b = qs.get('broker');
   const bus = Net.createBus(b ? { brokers: [b] } : {});
   sess = Session.create({ bus, now, wall: () => Date.now(), rand: Math.random, ver: D.VER,
-    me: { pid: prof.pid, name: prof.name, hero: prof.hero, tt: D.titleNo(prof.title), sk: mySkin() }, clock: () => (sim && !solo ? sim.T : 0) });
+    me: { pid: prof.pid, name: prof.name, hero: prof.hero, tt: D.titleNo(prof.title), sk: mySkin() }, clock: () => { const s = roomSim(); return s && !solo ? s.T : 0; } });
   sess.onstate = onState; sess.onroster = onRoster; sess.onhost = onHost;
-  sess.onmsg = (from, pkt, fromHost) => { if (sim && !solo) sim.onNet(from, pkt, fromHost); };
+  sess.onmsg = (from, pkt, fromHost) => { if (!sim || solo) return; if (pkt && pkt.rc) onRace(from, pkt, fromHost); else roomSim().onNet(from, pkt, fromHost); };
   return sess;
 }
 function connectingText(s) { return s === 'searching' ? 'ندوّر لك غرفة…' : s === 'joining' ? 'ندخّلك الغرفة…' : 'نتصل…'; }
@@ -148,6 +148,7 @@ function onState(s, why) {
   if (s === 'in') {
     clearTimeout(quickTimer);
     if (sess.visit !== visit) {
+      if (race) { if (!race.over) endRunStats(); race = null; }      /* رجع للغرفة من جديد وهو بسباق: سباقه راح */
       visit = sess.visit; solo = false; lastAd = '';
       newSim({ mySlot: sess.slot, role: sess.isHost ? 'host' : 'guest' });
       sim.setRoom({ pub: sess.pub });
@@ -172,15 +173,15 @@ function onState(s, why) {
 }
 function onRoster(r) {
   if (!sim || solo) return;
-  sim.setRoster(r);
+  roomSim().setRoster(r);
   pushLobby();
 }
 function onHost(h) {
   if (!sim || solo) return;
-  sim.setRole(h.me ? 'host' : 'guest');
+  roomSim().setRole(h.me ? 'host' : 'guest');
   if (h.prev >= 0 && h.slot >= 0 && now() - hostToastAt > 2) {
     hostToastAt = now();
-    const p = sim.players[h.slot];
+    const p = roomSim().players[h.slot];
     UI.toast(h.me ? say('hostMe') : say('hostOther', { name: p ? p.name : '' }), 'info');
   }
   pushLobby();
@@ -188,11 +189,122 @@ function onHost(h) {
 let lobDiff = 0, champAt = -1;
 function pushLobby() {
   if (!sim || !sess || solo) return;
-  lobDiff = sim.diff;
-  UI.lobby({ code: sess.code, pub: sess.pub, roster: sess.roster, mySlot: sess.slot, isHost: sess.isHost, canStart: sess.isHost, diff: sim.diff });
+  const rs = roomSim(); lobDiff = rs.diff; lobBusy = raceBusy();
+  UI.lobby({ code: sess.code, pub: sess.pub, roster: sess.roster, mySlot: sess.slot, isHost: sess.isHost, canStart: sess.isHost, diff: rs.diff,
+    busy: lobBusy, canRace: sess.isHost && sess.roster.filter(q => q.conn !== false).length > 1 });
+}
+
+/* ------------------------------------------------------------------ السباق
+   كل لاعب بسرداب لحاله بنفس البذرة (نفس الوحوش والدكان)، واللي يوصل موجة أبعد يفوز، والتعادل للأكثر قتل.
+   محاكاة الغرفة تبقى شغّالة ورا (race.room) عشان الغرفة ما تطيح، وكل لاعب يرسل حالته مرة بالثانية.
+   الرسائل (فيها rc) تمشي على نفس قناة الغرفة: go من صاحب الغرفة، و st من كل متسابق. */
+let race = null, raceSeen = -1e9, lobBusy = false;
+const RACE_STALE = 45;                              /* لاعب ساكت هالمدة = طلع (النت يقطع ويرجع، فنصبر عليه) */
+const roomSim = () => (race ? race.room : sim);
+const raceBusy = () => !race && now() - raceSeen < 4;      /* فيه سباق شغّال وأنا مو فيه */
+function raceHost() {
+  if (!sim || !sess || solo || race || !sess.isHost || sess.pub || sim.phase !== 'lobby' || raceBusy()) return;
+  const slots = sess.roster.filter(q => q.conn !== false).map(q => q.slot);
+  if (slots.length < 2) { UI.toast(say('raceNeed'), 'bad'); return; }
+  const go = { rc: 'go', id: 1 + ((Math.random() * 1e9) | 0), seed: ((Math.random() * 4294967295) >>> 0) || 1, diff: sim.diff, slots };
+  sess.send(go); raceStart(go);
+  race.go = go; race.goAt = now(); race.goUntil = now() + 4;       /* نعيدها كم مرة لو ضاعت */
+}
+function raceStart(go) {
+  const t = now();
+  race = { id: go.id, room: sim, st: {}, sentAt: -1e9, evalAt: 0, go: null, goAt: 0, goUntil: 0, over: false, frozen: false, done: false, place: 0, rows: null, sum: null, res: null, sig: '' };
+  for (const s of go.slots) if (s !== sess.slot) {
+    const r = sess.roster.find(q => q.slot === s);
+    race.st[s] = { slot: s, name: r ? r.name : '', hero: r ? r.hero : 'knight', w: 1, hp: 100, k: 0, o: 0, at: t };
+  }
+  const room = sim;
+  newSim({ mySlot: sess.slot, role: 'solo', seed: go.seed, diff: go.diff, race: true });
+  race.room = room; lobDiff = room.diff;
+  sim.setRoster([Object.assign(meRow(), { slot: sess.slot })]);
+  sim.requestStart();
+  UI.shop({ open: false }); UI.screen('game'); UI.toast(say('raceGo'), 'info');
+}
+function raceExit() {            /* نرجع لمحاكاة الغرفة */
+  if (!race) return;
+  sim = race.room; race = null;
+  prevPhase = ''; prevShop = false; prevWave = 0; shopSig = ''; overShown = false; afkWarned = false; acc = 0; last = now(); lobDiff = sim.diff; champAt = -1; statsDone = -1;
+  D.ctxHero = prof.hero; paused = false;
+  UI.paused(false); UI.shop({ open: false });
+  UI.screen(sim.phase === 'lobby' && !sess.pub ? 'lobby' : 'game'); pushLobby();
+}
+function onRace(from, p, fromHost) {
+  if (!sess || sess.state !== 'in') return;
+  if (p.rc === 'go') {
+    if (!fromHost || (race && (race.id === p.id || !race.over))) return;
+    if (!Array.isArray(p.slots) || !p.slots.includes(sess.slot)) { raceSeen = now(); return; }
+    if (race) raceExit();
+    if (sim.phase !== 'lobby' || !sim.ready) return;
+    raceStart({ id: p.id | 0, seed: p.seed >>> 0, diff: p.diff | 0, slots: p.slots.map(q => q & 3) });
+    return;
+  }
+  if (p.rc !== 'st') return;
+  if (!race || race.id !== p.id) { if (!race && !p.o) raceSeen = now(); return; }
+  const s = race.st[from];
+  if (!s || race.done) return;
+  s.w = Math.max(1, p.w | 0); s.hp = Math.max(0, Math.min(100, p.hp | 0)); s.k = Math.max(0, p.k | 0); s.o = p.o ? 1 : 0; s.x = p.x ? 1 : 0; s.at = now();
+  if (s.o) raceEval();
+}
+function raceSend(t) {
+  const R = race, me = sim.me;
+  R.sentAt = t;
+  sess.send({ rc: 'st', id: R.id, w: R.over ? R.sum.wave : Math.max(1, sim.wave), k: R.over ? R.sum.kills : me.kills | 0,
+    hp: R.over && !R.frozen ? 0 : Math.round(100 * me.hp / Math.max(1, me.maxHp)), o: R.over ? 1 : 0 });
+}
+function raceRows() {
+  const R = race, t = now(), me = sim.me;
+  const rows = [{ slot: sess.slot, name: prof.name, hero: me.hero, w: R.over ? R.sum.wave : Math.max(1, sim.wave), k: R.over ? R.sum.kills : me.kills | 0, o: R.over ? 1 : 0, out: false, me: true, hp: 0 }];
+  for (const k in R.st) {
+    const s = R.st[k], r = sess.roster.find(q => q.slot === s.slot);
+    const gone = !s.o && (!r || t - s.at > (r.conn === false ? 15 : RACE_STALE));
+    rows.push({ slot: s.slot, name: s.name, hero: s.hero, w: s.w, k: s.k, o: s.o || gone ? 1 : 0, out: gone || !!s.x, me: false, hp: s.hp });
+  }
+  return rows.sort((a, b) => b.w - a.w || b.k - a.k || a.slot - b.slot);
+}
+function raceMine(won) {          /* جولتي خلصت: طحت، أو حسمت الفوز وأنا واقف */
+  const R = race;
+  if (R.over) return;
+  R.over = true; R.frozen = !!won; overShown = true;
+  R.res = endRunStats(); R.sum = R.res ? R.res.s : sim.summary();
+  pushProfile();
+  raceSend(now()); UI.shop({ open: false }); UI.screen('over');
+}
+function raceEval() {
+  const R = race;
+  if (!R || R.done || !sim.ready) return;
+  let rows = raceRows();
+  const alive = rows.filter(q => !q.o), a = alive[0];
+  const clinch = alive.length === 1 && rows.length > 1 && rows.every(q => q === a || a.w > q.w);      /* آخر واحد واقف وعدّى الكل */
+  if (alive.length && !clinch) { if (R.over) racePush(rows); return; }
+  if (clinch && a.me) { raceMine(true); rows = raceRows(); }
+  R.done = true; R.rows = rows; R.place = rows.findIndex(q => q.me) + 1;
+  UI.toast(say(R.place === 1 ? 'raceWin' : 'raceEnd'), R.place === 1 ? 'good' : 'info'); Audio.sfx(R.place === 1 ? 'wave_clear' : 'ui_click');
+  racePush(rows);
+}
+function racePush(rows) {
+  const R = race, s = R.sum, r = R.res;
+  rows = rows || R.rows || raceRows();
+  const sig = rows.map(q => [q.slot, q.w, q.k, q.o, q.out ? 1 : 0].join()).join('|') + '|' + R.done;
+  if (sig === R.sig) return;
+  R.sig = sig;
+  UI.over({ wave: s.wave, depth: s.depth, diff: s.diff | 0, kills: s.kills, gold: s.gold, time: s.time, best: prof.best.byDiff[s.diff | 0] | 0, isBest: !!(r && r.isBest), canRestart: true,
+    rank: null, mates: [], note: R.done ? '' : say('raceWait'), pts: r ? r.pts : 0, ptsAll: prof.pts, mySlot: sess.slot,
+    race: { done: R.done, place: R.place, rows: rows.map(q => ({ slot: q.slot, name: q.name, hero: q.hero, wave: q.w, kills: q.k, over: !!q.o || R.done, out: !!q.out, me: !!q.me })) } });
+}
+function raceTick(t) {
+  const R = race;
+  if (R.room.ready && R.room.phase !== 'lobby') { if (!R.over) endRunStats(); raceExit(); return; }     /* صاحب الغرفة بدأ لعب جماعي */
+  if (R.go && t < R.goUntil && t - R.goAt >= 1) { R.goAt = t; sess.send(R.go); }
+  if (t - R.sentAt >= (R.over ? 2 : 1)) raceSend(t);
+  if (t - R.evalAt >= 0.5) { R.evalAt = t; raceEval(); }
 }
 function leaveRoom() {
   clearTimeout(quickTimer);
+  if (race && sess && !race.over) { const s = sim.summary(); sess.send({ rc: 'st', id: race.id, w: Math.max(1, s.wave), k: s.kills | 0, hp: 0, o: 1, x: 1 }); }      /* طالع من السباق: نعلّم الباقين على طول */
   if (sim && sim.phase !== 'over' && sim.phase !== 'lobby') endRunStats();
   if (sim) { delete prof.run; save(); }       /* إلغاء من شاشة الاتصال ما يمسح الجولة المحفوظة */
   if (sess) sess.leave(true);
@@ -201,7 +313,7 @@ function leaveRoom() {
 
 /* ------------------------------------------------------------------ الحفظ والقائمة */
 function saveRun() {
-  if (!sim || solo || !sess || !sess.code) return;
+  if (!sim || solo || race || !sess || !sess.code) return;
   prof.run = { code: sess.code, run: sim.run, wave: sim.wave, me: sim.exportMe(), at: Date.now() };
   save();
 }
@@ -256,6 +368,7 @@ function submitScore(s, team, done) {
 }
 function showOver() {
   if (overShown || !sim) return;
+  if (race) { raceMine(false); raceEval(); if (race && !race.done) racePush(); return; }
   overShown = true;
   const r = endRunStats(), s = r ? r.s : sim.summary(), team = !solo && s.team.length > 1;
   delete prof.run; save();
@@ -288,8 +401,9 @@ function onAction(a, p) {
     case 'solo': if (!sim) { prof.diff = Math.max(0, Math.min(D.diffs.length - 1, (p && p.diff) | 0)); save(); startSolo('', prof.diff, prof.mate); } break;
     case 'daily': if (!sim) startDaily(); break;
     case 'mate': prof.mate = p.hero && heroOpen(p.hero) ? p.hero : ''; save(); pushProfile(); break;
-    case 'diff': if (sim && !solo && sim.setDiff(p && p.diff)) pushLobby(); break;
-    case 'start': if (sim) sim.requestStart(); break;
+    case 'diff': if (sim && !solo && !race && sim.setDiff(p && p.diff)) pushLobby(); break;
+    case 'start': if (sim && !race && !raceBusy()) sim.requestStart(); break;
+    case 'race': raceHost(); break;
     case 'leave': leaveRoom(); break;
     case 'hero':
       if (!D.heroes[p.id]) break;
@@ -323,7 +437,7 @@ function onAction(a, p) {
     case 'event': if (sim) sim.takeEvent(); break;
     case 'reroll': if (sim && !sim.reroll()) UI.toast(say('needGold'), 'bad'); break;
     case 'ready': if (sim) sim.setReady(p.on !== false); break;
-    case 'again': if (sim && sim.daily) startDaily(); else if (sim) sim.requestRestart(); break;
+    case 'again': if (race) { if (race.over) raceExit(); } else if (sim && sim.daily) startDaily(); else if (sim) sim.requestRestart(); break;
     case 'pause': if (sim && solo) paused = true; break;
     case 'resume': paused = false; break;
     case 'opt':
@@ -364,7 +478,7 @@ function onFx(list) {
         if (f.boss) { const b = D.monsters[D.bossIds[((f.n / 5 - 1) | 0) % D.bossIds.length]]; UI.banner(say('boss'), say('bossSub', { name: b ? b.name : '' }), 'boss'); buzz(180); }
         else UI.banner(say('wave', { n: f.n }), say('waveSub'), 'wave');
         break;
-      case 'clear': UI.banner(say(solo ? 'clearSolo' : 'clear', { n: f.n }), '', 'good'); break;
+      case 'clear': UI.banner(say(solo || race ? 'clearSolo' : 'clear', { n: f.n }), '', 'good'); break;
       case 'descend': { const th = D.themes[(f.depth - 1) % D.themes.length]; UI.banner(say('floor', { n: f.depth }), th ? th.name : '', 'floor'); break; }
       case 'hurt': if (f.slot === sim.mySlot) buzz(25, 220); break;
       case 'down':
@@ -390,7 +504,7 @@ function onFx(list) {
       case 'champ': {
         const k = sim.run * 1000 + sim.wave; if (k === champAt) break; champAt = k;
         const m = D.monsters[f.mtype], c = D.champs[f.kind] || D.champs[0];
-        UI.toast(say(solo ? 'champSolo' : 'champ', { kind: c.name, name: m ? m.name : '' }), 'bad'); buzz(60);
+        UI.toast(say(solo || race ? 'champSolo' : 'champ', { kind: c.name, name: m ? m.name : '' }), 'bad'); buzz(60);
         break;
       }
       case 'kill':
@@ -413,7 +527,7 @@ function phaseChange(ph) {
   if (ph === 'over') showOver();
   else {
     if (prevPhase === 'over' || overShown) { overShown = false; statsDone = -1; }
-    UI.screen(ph === 'lobby' && sess && !sess.pub && !solo ? 'lobby' : 'game');
+    UI.screen(ph === 'lobby' && sess && !sess.pub && !solo && !race ? 'lobby' : 'game');
   }
   if (ph === 'lobby') pushLobby();
 }
@@ -425,9 +539,11 @@ function pushHud() {
   hud.spCd = me.stats.spCd > 0 ? me.spT / me.stats.spCd : 0; hud.spName = D.heroes[me.hero].sp.name;
   hud.down = me.down; hud.reviveP = me.reviveP;
   hud.boss = b ? { name: D.monsters[b.type].name, hp: b.hp, maxHp: b.maxHp } : null;
-  hud.mates.length = 0;
-  for (const p of sim.players) if (p && !p.me) hud.mates.push(p);
-  hud.net = solo || !sess ? 'ok' : sess.state === 'reconnecting' ? 'reconnecting' : sess.hostAge() > 1.5 ? 'lag' : 'ok';
+  hud.mates.length = 0; hud.race = !!race;
+  if (race) {            /* بالسباق: خصومك، كل واحد بموجته وصحته */
+    for (const q of raceRows().sort((x, y) => x.slot - y.slot)) if (!q.me) hud.mates.push({ slot: q.slot, name: q.name, hp: q.o ? 0 : q.hp, maxHp: 100, down: !!q.o && !q.out, conn: !q.out, tag: say(q.o ? 'raceTagOut' : 'raceTag', { n: q.w }) });
+  } else for (const p of sim.players) if (p && !p.me) hud.mates.push(p);
+  hud.net = solo || !sess ? 'ok' : sess.state === 'reconnecting' ? 'reconnecting' : !race && sess.hostAge() > 1.5 ? 'lag' : 'ok';
   hud.firstRun = firstRun && sim.wave <= 1;
   UI.hud(hud);
 }
@@ -467,21 +583,27 @@ function frame(hidden) {
   const t = now();
   let dt = t - last;
   last = t;
-  if (sess) { sess.canHost = !sim || solo || sim.role !== 'guest' || sim.ready; sess.tick(); }
+  if (sess) { const rs = roomSim(); sess.canHost = !rs || solo || rs.role !== 'guest' || rs.ready; sess.tick(); }
   if (!sim) return;
   if (sim.role === 'guest') sim.setClock(sess.hostNow());
+  const room = race ? race.room : null, held = !!(race && race.frozen);         /* held: حسمت السباق وأنا واقف، فجولتي توقف مكانها */
+  if (room && room.role === 'guest') room.setClock(sess.hostNow());
   if (paused && solo) { if (!hidden && sim.ready) Render.draw(sim, 1, { shake: false, paused: true }); return; }
-  sim.setInput(readInput());
+  if (!held) sim.setInput(readInput());
   acc += dt;
-  if (acc > 0.25) { if (sim.role !== 'guest') sim.skip(acc - DT); acc = DT; }
+  if (acc > 0.25) { if (sim.role !== 'guest' && !held) sim.skip(acc - DT); if (room) room.skip(acc - DT); acc = DT; }
   while (acc >= DT) {
-    sim.step(DT); acc -= DT;
+    if (!held) sim.step(DT);
+    acc -= DT;
+    if (room) { room.step(DT); if (room.netOut) { sess.send(room.netOut); room.netOut = null; } room.fx.length = 0; }
     if (sim.netOut) { if (mate) mate.fromHost(sim.netOut); else if (sess && !solo) sess.send(sim.netOut); sim.netOut = null; }
     if (mate) mate.step(DT);
   }
   const fx = sim.fx.splice(0);
   if (fx.length) { onFx(fx); Render.fx(fx); Audio.fx(fx, sim.me); }
+  if (race) raceTick(t);
   if (!sim) return;
+  if (lobBusy !== raceBusy()) pushLobby();
   if (sim.ready) {
     if (sim.phase !== prevPhase) { phaseChange(sim.phase); prevPhase = sim.phase; }
     if (prevShop && !sim.shop.open) saveRun();
@@ -489,11 +611,11 @@ function frame(hidden) {
     pushHud(); pushShop();
     prevShop = sim.shop.open;
   }
-  if (sess && !solo && sim.diff !== lobDiff) {          /* صاحب الغرفة غيّر الصعوبة */
+  if (sess && !solo && !race && sim.diff !== lobDiff) {          /* صاحب الغرفة غيّر الصعوبة */
     const mine = sess.isHost; pushLobby();
     if (!mine) UI.toast(say('diffSet', { name: D.diffs[sim.diff].name }), 'info');
   }
-  if (sess && !solo && sess.isHost) { const k = sim.wave + sim.phase; if (k !== lastAd) { lastAd = k; sess.setAd({ wave: sim.wave, phase: sim.phase }); } }
+  if (sess && !solo && !race && sess.isHost) { const k = sim.wave + sim.phase; if (k !== lastAd) { lastAd = k; sess.setAd({ wave: sim.wave, phase: sim.phase }); } }
   /* غياب: تنبيه، وبالغرف العامة نطلّعه بعد دقيقة ونص */
   const me = sim.me;
   if (me.afk && !afkWarned) { afkWarned = true; UI.toast(say('afk'), 'bad'); } else if (!me.afk) afkWarned = false;
@@ -528,6 +650,6 @@ function boot() {
   const room = (qs.get('room') || '').replace(/\D/g, '');
   if (room.length === 5) onAction('join', { code: room });
 }
-SRD.Main = { get sim() { return sim; }, get sess() { return sess; }, get mate() { return mate; }, prof, onAction };
+SRD.Main = { get sim() { return sim; }, get sess() { return sess; }, get mate() { return mate; }, get race() { return race; }, prof, onAction };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
