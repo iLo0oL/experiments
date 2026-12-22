@@ -154,6 +154,7 @@ ul,ol{list-style:none}
 /* الغرفة */
 .lobby{display:grid;gap:10px}
 .lA,.lB{display:grid;gap:10px;align-content:start}
+#lbGo{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px}#lbGo .btn{min-width:0;padding-inline:6px}
 .ttl{font:800 34px/1 var(--px);color:var(--gold);text-align:center;text-shadow:0 3px 0 var(--O)}
 .codebox{padding:10px 12px 12px;text-align:center;display:grid;gap:6px}
 .codebox small{font:700 14px/1 var(--tx);color:var(--g)}
@@ -231,6 +232,7 @@ ul,ol{list-style:none}
 .omates b{text-align:center;font:700 22px/1 var(--px);direction:ltr;padding-bottom:2px}
 .omates .hd b{font:700 12px/1 var(--tx);direction:rtl;padding:0}
 .omates li.me span{color:var(--y)}
+.omates b.st{font:700 12px/1 var(--tx);direction:rtl;padding:0;color:var(--y)}
 @media (min-width:700px),(orientation:landscape) and (max-height:520px){
   .over{grid-template-columns:1fr 1fr;gap:22px;align-items:center;padding:16px 20px}
 }
@@ -532,7 +534,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 /* جوال قصير بالطول: الصعوبة والخروج بصف واحد عشان الغرفة تدخل بدون سحب */
 @media (orientation:portrait) and (max-height:720px){
   .lB{grid-template-columns:1fr 1fr;grid-template-areas:"s s" "g g" "d l"}
-  #lbSlots{grid-area:s}#bStart,#lbWait{grid-area:g}#bDiff{grid-area:d}#bLobLeave{grid-area:l}
+  #lbSlots{grid-area:s}#lbGo,#lbWait{grid-area:g}#bDiff{grid-area:d}#bLobLeave{grid-area:l}
   .lB .btn.sm{padding-inline:6px;min-width:0}
 }
 .rows{display:grid;gap:3px;align-content:start;min-height:120px;max-height:min(46vh,340px);overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y;counter-reset:r}
@@ -722,7 +724,10 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
         <div class="lB">
           <ul class="slots" id="lbSlots"></ul>
           <button class="btn sm" id="bDiff" type="button" hidden>الصعوبة: عادي</button>
-          <button class="btn gold big" id="bStart" type="button" hidden>يلا نبدأ</button>
+          <div id="lbGo" hidden>
+            <button class="btn gold big" id="bStart" type="button">يلا نبدأ</button>
+            <button class="btn big" id="bRace" type="button">سباق</button>
+          </div>
           <p class="wait" id="lbWait">استنى صاحب الغرفة يبدأ</p>
           <button class="btn sm" id="bLobLeave" type="button" data-snd="back">اطلع من الغرفة</button>
         </div>
