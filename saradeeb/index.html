@@ -237,6 +237,8 @@ html[lang=en] .logo{font-size:min(19vw,15vh,104px)}
 .omates .hd b{font:700 12px/1 var(--tx);direction:rtl;padding:0}
 .omates li.me span{color:var(--y)}
 .omates b.st{font:700 12px/1 var(--tx);direction:rtl;padding:0;color:var(--y)}
+.omates .rn{display:flex;gap:4px}.omates .rn i{flex:none;font-style:normal}.omates .rn .pn{flex:1;min-width:0;padding:0}
+html[dir=rtl] .omates .pn{text-align:right}html[dir=ltr] .omates .pn{text-align:left}
 @media (min-width:700px),(orientation:landscape) and (max-height:520px){
   .over{grid-template-columns:1fr 1fr;gap:22px;align-items:center;padding:16px 20px}
 }
@@ -247,6 +249,12 @@ html[lang=en] .logo{font-size:min(19vw,15vh,104px)}
   .stats b{font-size:22px}.stats div{padding:4px 2px 5px}.stats b.txt{font-size:12.5px;min-height:22px}
   .omates li{min-height:24px}
 }
+@media (orientation:landscape) and (max-height:345px){           /* أصغر جوال بالعرض: أعمدة الأرقام أضيق عشان الاسم ياخذ مكانه، و«رقم جديد!» ما يركب على الجدول */
+  .omates li{grid-template-columns:minmax(0,1fr) 40px 40px 40px}
+  .omates b{font-size:20px}.omates b.st{font-size:11px}
+}
+@media (orientation:landscape) and (max-height:370px){#ovNew{font-size:17px;padding:2px 6px 5px;inset-inline-start:calc(50% + 36px)}}
+@media (max-width:340px){.omates li{grid-template-columns:minmax(0,1fr) 44px 44px 44px}}
 
 /* ---------- داخل اللعبة ---------- */
 #pad{position:absolute;inset:0;z-index:1;pointer-events:auto;touch-action:none}

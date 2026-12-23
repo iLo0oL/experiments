@@ -90,7 +90,7 @@ let sim = null, sess = null, solo = false, mate = null, paused = false, visit = 
 let acc = 0, last = now(), prevPhase = '', prevShop = false, prevWave = 0, shopSig = '', overShown = false, afkWarned = false;
 let lastAd = '', firstRun = false, hostToastAt = 0;
 
-function destroySim() { sim = null; solo = false; mate = null; race = null; paused = false; visit = -1; prevPhase = ''; prevShop = false; overShown = false; UI.paused(false); UI.shop({ open: false }); }
+function destroySim() { sim = null; solo = false; mate = null; race = null; raceOn = {}; paused = false; visit = -1; prevPhase = ''; prevShop = false; overShown = false; UI.paused(false); UI.shop({ open: false }); }
 function toMenu(toastText, kind) {
   destroySim(); UI.screen('menu'); pushProfile();
   if (toastText) UI.toast(toastText, kind || 'bad');
@@ -168,6 +168,7 @@ function onState(s, why) {
     if (sim && why === 'offline') saveRun();
     /* الغرفة ما ردّت: نخفي «ارجع للغرفة»، والتطويرات المحفوظة تبقى لو دخلها بالرقم بعدين */
     if (why === 'notfound' && prof.run && String(prof.run.code) === triedCode) { prof.run.gone = true; save(); }
+    if (race && !race.over) endRunStats();          /* سباق وانقطع الاتصال نهائي: الجولة تنحسب مثل اللي يطلع بالزر */
     toMenu(say(why === 'notfound' ? 'notfound' : why === 'full' ? 'full' : why === 'ver' ? 'ver' : why === 'offline' ? 'timeout' : 'timeout'));
   }
 }
@@ -182,7 +183,7 @@ function onHost(h) {
   if (h.prev >= 0 && h.slot >= 0 && now() - hostToastAt > 2) {
     hostToastAt = now();
     const p = roomSim().players[h.slot];
-    UI.toast(h.me ? say('hostMe') : say('hostOther', { name: p ? p.name : '' }), 'info');
+    UI.toast(h.me ? say('hostMe') : say('hostOther', { name: p ? iso(p.name) : '' }), 'info');
   }
   pushLobby();
 }
@@ -198,10 +199,30 @@ function pushLobby() {
    كل لاعب بسرداب لحاله بنفس البذرة (نفس الوحوش والدكان)، واللي يوصل موجة أبعد يفوز، والتعادل للأكثر قتل.
    محاكاة الغرفة تبقى شغّالة ورا (race.room) عشان الغرفة ما تطيح، وكل لاعب يرسل حالته مرة بالثانية.
    الرسائل (فيها rc) تمشي على نفس قناة الغرفة: go من صاحب الغرفة، و st من كل متسابق. */
-let race = null, raceSeen = -1e9, lobBusy = false;
+let race = null, raceSeen = -1e9, lobBusy = false, raceEndAt = -1e9;
+const raceEnded = [];                               /* آخر كم سباق خلص عندي (رقمه وترتيبه)، عشان أرد على متسابق فاته الحسم */
+let raceOn = {};                                    /* سباق شغّال وأنا مو فيه: خانة المتسابق -> آخر مرة سمعناه */
 const RACE_STALE = 45;                              /* لاعب ساكت هالمدة = طلع (النت يقطع ويرجع، فنصبر عليه) */
+const racePlace = rows => { const m = rows.find(q => q.me); return m ? 1 + rows.filter(q => q.w > m.w || (q.w === m.w && q.k > m.k)).length : 0; };
+function raceEndSend(id, rows) {          /* النتيجة لمتسابق انحسب طالع وهو لسا يلعب (كان ساكت ورجع)، مرة بالثانية بالكثير */
+  const t = now();
+  if (!rows || t - raceEndAt < 1) return;
+  raceEndAt = t;
+  sess.send({ rc: 'end', id, rows: rows.map(q => [q.slot, q.w, q.k, q.out ? 1 : 0]) });
+}
+function raceQuit() {            /* طالع من السباق قبل ما تخلص جولتي: نعلّم الباقين على طول */
+  if (!race || !sess || race.over) return;
+  const s = sim.summary();
+  sess.send({ rc: 'st', id: race.id, w: Math.max(1, s.wave), k: s.kills | 0, hp: 0, o: 1, x: 1, f: 1 });
+}
 const roomSim = () => (race ? race.room : sim);
-const raceBusy = () => !race && now() - raceSeen < 4;      /* فيه سباق شغّال وأنا مو فيه */
+function raceBusy() {            /* فيه سباق شغّال وأنا مو فيه. المتسابق اللي نته يقطع ثواني نصبر عليه مثل ما يصبرون عليه المتسابقين */
+  if (race) return false;
+  const t = now();
+  if (t - raceSeen < 4) return true;
+  for (const k in raceOn) if (t - raceOn[k] < RACE_STALE && sess && sess.roster.some(q => q.slot === +k)) return true;
+  return false;
+}
 function raceHost() {
   if (!sim || !sess || solo || race || !sess.isHost || sess.pub || sim.phase !== 'lobby' || raceBusy()) return;
   const slots = sess.roster.filter(q => q.conn !== false).map(q => q.slot);
@@ -212,6 +233,7 @@ function raceHost() {
 }
 function raceStart(go) {
   const t = now();
+  raceOn = {};
   race = { id: go.id, room: sim, st: {}, sentAt: -1e9, evalAt: 0, go: null, goAt: 0, goUntil: 0, over: false, frozen: false, done: false, place: 0, rows: null, sum: null, res: null, sig: '' };
   for (const s of go.slots) if (s !== sess.slot) {
     const r = sess.roster.find(q => q.slot === s);
@@ -226,6 +248,8 @@ function raceStart(go) {
 }
 function raceExit() {            /* نرجع لمحاكاة الغرفة */
   if (!race) return;
+  if (race.done) { raceEnded.unshift({ id: race.id, rows: race.rows }); raceEnded.length = Math.min(raceEnded.length, 8); }      /* لو رجع متسابق كان ساكت نقول له النتيجة */
+  else { const t = now(); for (const k in race.st) { const o = race.st[k]; if (!o.o && t - o.at <= RACE_STALE && sess.roster.some(q => q.slot === o.slot)) raceOn[k] = o.at; } }      /* فيه ناس لسا يتسابقون: الغرفة مشغولة من الحين */
   sim = race.room; race = null;
   prevPhase = ''; prevShop = false; prevWave = 0; shopSig = ''; overShown = false; afkWarned = false; acc = 0; last = now(); lobDiff = sim.diff; champAt = -1; statsDone = -1;
   D.ctxHero = prof.hero; paused = false;
@@ -236,16 +260,35 @@ function onRace(from, p, fromHost) {
   if (!sess || sess.state !== 'in') return;
   if (p.rc === 'go') {
     if (!fromHost || (race && (race.id === p.id || !race.over))) return;
-    if (!Array.isArray(p.slots) || !p.slots.includes(sess.slot)) { raceSeen = now(); return; }
+    if (!Array.isArray(p.slots) || !p.slots.includes(sess.slot) || (!race && prof.run && prof.run.rid === (p.id | 0))) { raceSeen = now(); return; }      /* مو فيه، أو سباق طلعت منه (أعدت الصفحة): ما أرجع له من أول */
     if (race) raceExit();
     if (sim.phase !== 'lobby' || !sim.ready) return;
     raceStart({ id: p.id | 0, seed: p.seed >>> 0, diff: p.diff | 0, slots: p.slots.map(q => q & 3) });
     return;
   }
+  if (p.rc === 'end') {            /* جهاز ثاني حسم السباق وأنا ساكت (جوالي كان مقفول مثلاً): آخذ نتيجته، عشان الكل يشوف نفس الترتيب */
+    if (!race || race.id !== p.id || race.done || !race.st[from] || !Array.isArray(p.rows)) return;
+    const rows = [];
+    for (const q of p.rows) {
+      if (!Array.isArray(q)) continue;
+      const slot = q[0] & 3, mine = slot === sess.slot, o = race.st[slot];
+      if ((!mine && !o) || rows.some(x => x.slot === slot)) continue;
+      rows.push({ slot, name: mine ? prof.name : o.name, hero: mine ? sim.me.hero : o.hero, w: Math.max(1, q[1] | 0), k: Math.max(0, q[2] | 0), o: 1, out: !!q[3], me: mine, hp: 0 });
+    }
+    if (!rows.some(q => q.me)) return;
+    raceMine(true); raceDone(rows.sort((a, b) => b.w - a.w || b.k - a.k || a.slot - b.slot));
+    return;
+  }
   if (p.rc !== 'st') return;
-  if (!race || race.id !== p.id) { if (!race && !p.o) raceSeen = now(); return; }
+  if (!race || race.id !== p.id) {
+    const e = !p.f && raceEnded.find(q => q.id === p.id);
+    if (e && e.rows.some(q => q.slot === from)) raceEndSend(p.id, e.rows);      /* سباق خلص عندنا وهو لسا يلعبه أو ينتظر نتيجته */
+    else if (!race) { if (p.o) delete raceOn[from]; else raceOn[from] = raceSeen = now(); }
+    return;
+  }
   const s = race.st[from];
-  if (!s || race.done) return;
+  if (!s) return;
+  if (race.done) { if (!p.f) raceEndSend(race.id, race.rows); return; }      /* f = عنده النتيجة النهائية */
   s.w = Math.max(1, p.w | 0); s.hp = Math.max(0, Math.min(100, p.hp | 0)); s.k = Math.max(0, p.k | 0); s.o = p.o ? 1 : 0; s.x = p.x ? 1 : 0; s.at = now();
   if (s.o) raceEval();
 }
@@ -253,14 +296,14 @@ function raceSend(t) {
   const R = race, me = sim.me;
   R.sentAt = t;
   sess.send({ rc: 'st', id: R.id, w: R.over ? R.sum.wave : Math.max(1, sim.wave), k: R.over ? R.sum.kills : me.kills | 0,
-    hp: R.over && !R.frozen ? 0 : Math.round(100 * me.hp / Math.max(1, me.maxHp)), o: R.over ? 1 : 0 });
+    hp: R.over && !R.frozen ? 0 : Math.round(100 * me.hp / Math.max(1, me.maxHp)), o: R.over ? 1 : 0, f: R.done ? 1 : 0 });
 }
 function raceRows() {
   const R = race, t = now(), me = sim.me;
   const rows = [{ slot: sess.slot, name: prof.name, hero: me.hero, w: R.over ? R.sum.wave : Math.max(1, sim.wave), k: R.over ? R.sum.kills : me.kills | 0, o: R.over ? 1 : 0, out: false, me: true, hp: 0 }];
   for (const k in R.st) {
     const s = R.st[k], r = sess.roster.find(q => q.slot === s.slot);
-    const gone = !s.o && (!r || t - s.at > (r.conn === false ? 15 : RACE_STALE));
+    const gone = !s.o && (!r || t - s.at > RACE_STALE);
     rows.push({ slot: s.slot, name: s.name, hero: s.hero, w: s.w, k: s.k, o: s.o || gone ? 1 : 0, out: gone || !!s.x, me: false, hp: s.hp });
   }
   return rows.sort((a, b) => b.w - a.w || b.k - a.k || a.slot - b.slot);
@@ -268,7 +311,7 @@ function raceRows() {
 function raceMine(won) {          /* جولتي خلصت: طحت، أو حسمت الفوز وأنا واقف */
   const R = race;
   if (R.over) return;
-  R.over = true; R.frozen = !!won; overShown = true;
+  R.over = true; R.frozen = !!won; overShown = true; prevPhase = sim.phase;        /* شاشة النتيجة طلعت: تبديل مرحلة بنفس اللحظة ما يرجّع شاشة اللعب */
   R.res = endRunStats(); R.sum = R.res ? R.res.s : sim.summary();
   pushProfile();
   raceSend(now()); UI.shop({ open: false }); UI.screen('over');
@@ -276,13 +319,21 @@ function raceMine(won) {          /* جولتي خلصت: طحت، أو حسمت
 function raceEval() {
   const R = race;
   if (!R || R.done || !sim.ready) return;
+  { const t = now(), d = t - (R.heardAt || t); R.heardAt = t;          /* الوقت اللي جهازي ما كان يسمع فيه (واقف، أو خطه طايح) ما ينحسب سكوت على الباقين */
+    if (d > 2 || !sess || sess.state !== 'in' || !sess.linkAlive()) for (const k in R.st) R.st[k].at = Math.min(t, R.st[k].at + d); }
   let rows = raceRows();
   const alive = rows.filter(q => !q.o), a = alive[0];
   const clinch = alive.length === 1 && rows.length > 1 && rows.every(q => q === a || a.w > q.w);      /* آخر واحد واقف وعدّى الكل */
   if (alive.length && !clinch) { if (R.over) racePush(rows); return; }
   if (clinch && a.me) { raceMine(true); rows = raceRows(); }
-  R.done = true; R.rows = rows; R.place = rows.findIndex(q => q.me) + 1;
-  UI.toast(say(R.place === 1 ? 'raceWin' : 'raceEnd'), R.place === 1 ? 'good' : 'info'); Audio.sfx(R.place === 1 ? 'wave_clear' : 'ui_click');
+  raceDone(rows);
+}
+function raceDone(rows) {        /* النتيجة النهائية: المركز بعدد اللي أحسن مني فعلاً، واللي تساووا بالموجة والوحوش تعادل */
+  const R = race, m = rows.find(q => q.me);
+  R.done = true; R.rows = rows; R.place = racePlace(rows);
+  R.tie = R.place === 1 && rows.some(q => !q.me && q.w === m.w && q.k === m.k);
+  const win = R.place === 1 && !R.tie;
+  UI.toast(say(R.tie ? 'raceTie' : win ? 'raceWin' : 'raceEnd'), win ? 'good' : 'info'); Audio.sfx(win ? 'wave_clear' : 'ui_click');
   racePush(rows);
 }
 function racePush(rows) {
@@ -293,7 +344,7 @@ function racePush(rows) {
   R.sig = sig;
   UI.over({ wave: s.wave, depth: s.depth, diff: s.diff | 0, kills: s.kills, gold: s.gold, time: s.time, best: prof.best.byDiff[s.diff | 0] | 0, isBest: !!(r && r.isBest), canRestart: true,
     rank: null, mates: [], note: R.done ? '' : say('raceWait'), pts: r ? r.pts : 0, ptsAll: prof.pts, mySlot: sess.slot,
-    race: { done: R.done, place: R.place, rows: rows.map(q => ({ slot: q.slot, name: q.name, hero: q.hero, wave: q.w, kills: q.k, over: !!q.o || R.done, out: !!q.out, me: !!q.me })) } });
+    race: { done: R.done, place: R.place, tie: !!R.tie, rows: rows.map(q => ({ slot: q.slot, name: q.name, hero: q.hero, wave: q.w, kills: q.k, over: !!q.o || R.done, out: !!q.out, me: !!q.me })) } });
 }
 function raceTick(t) {
   const R = race;
@@ -304,7 +355,7 @@ function raceTick(t) {
 }
 function leaveRoom() {
   clearTimeout(quickTimer);
-  if (race && sess && !race.over) { const s = sim.summary(); sess.send({ rc: 'st', id: race.id, w: Math.max(1, s.wave), k: s.kills | 0, hp: 0, o: 1, x: 1 }); }      /* طالع من السباق: نعلّم الباقين على طول */
+  raceQuit();
   if (sim && sim.phase !== 'over' && sim.phase !== 'lobby') endRunStats();
   if (sim) { delete prof.run; save(); }       /* إلغاء من شاشة الاتصال ما يمسح الجولة المحفوظة */
   if (sess) sess.leave(true);
@@ -313,7 +364,8 @@ function leaveRoom() {
 
 /* ------------------------------------------------------------------ الحفظ والقائمة */
 function saveRun() {
-  if (!sim || solo || race || !sess || !sess.code) return;
+  if (!sim || solo || !sess || !sess.code) return;
+  if (race) { prof.run = { code: sess.code, at: Date.now(), rid: race.id }; save(); return; }       /* بالسباق نحفظ رقم الغرفة بس، عشان «ارجع للغرفة» لو انعادت الصفحة */
   prof.run = { code: sess.code, run: sim.run, wave: sim.wave, me: sim.exportMe(), at: Date.now() };
   save();
 }
@@ -470,7 +522,8 @@ function readInput() {
   } else if (i.aimX || i.aimY) { aim = Math.atan2(i.aimY, i.aimX); aimDist = i.aimLen ? i.aimLen * 140 : null; }
   return { mx: i.mx, my: i.my, aim, aimDist, aimAuto: !!prof.opts.autoAim && aim === null, fire: !!i.fire, autoFire: !!prof.opts.autoFire, special: !!i.special };
 }
-function mateName(slot) { const p = sim && sim.players[slot]; return p ? p.name : ''; }
+const iso = s => (s && SRD.L && SRD.L.en ? '\u2068' + String(s).replace(/[\u2066-\u2069]/g, '') + '\u2069' : s || '');          /* اسم لاعب داخل تنبيه: النسخة الإنجليزية ما تترجمه */
+function mateName(slot) { const p = sim && sim.players[slot]; return p ? iso(p.name) : ''; }
 function onFx(list) {
   for (const f of list) {
     switch (f.type) {
@@ -491,10 +544,10 @@ function onFx(list) {
         break;
       case 'join': {
         const r = sess && sess.roster.find(q => q.slot === f.slot), tn = r ? D.titleName(r.tt) : '', name = f.name || mateName(f.slot);
-        UI.toast(tn ? say('joinedT', { name, title: tn }) : say('joined', { name }), 'info'); break;
+        UI.toast(tn ? say('joinedT', { name: iso(name), title: tn }) : say('joined', { name: iso(name) }), 'info'); break;
       }
-      case 'leave': UI.toast(say('left', { name: f.name || '' }), 'info'); break;
-      case 'back': UI.toast(say('back', { name: f.name || mateName(f.slot) }), 'info'); break;
+      case 'leave': UI.toast(say('left', { name: iso(f.name) }), 'info'); break;
+      case 'back': UI.toast(say('back', { name: f.name ? iso(f.name) : mateName(f.slot) }), 'info'); break;
       case 'seen': {
         const m = D.monsters[f.mtype]; if (m && !m.boss && sim.wave > 1) UI.toast(say('seen', { name: m.name }), 'info');
         if (D.tips[f.mtype] && !(f.mtype in prof.book)) { prof.book[f.mtype] = 0; bookDirty = true; checkTitles(); }
@@ -539,7 +592,7 @@ function pushHud() {
   hud.spCd = me.stats.spCd > 0 ? me.spT / me.stats.spCd : 0; hud.spName = D.heroes[me.hero].sp.name;
   hud.down = me.down; hud.reviveP = me.reviveP;
   hud.boss = b ? { name: D.monsters[b.type].name, hp: b.hp, maxHp: b.maxHp } : null;
-  hud.mates.length = 0; hud.race = !!race;
+  hud.mates.length = 0; hud.race = !!race; hud.solo = solo;
   if (race) {            /* بالسباق: خصومك، كل واحد بموجته وصحته */
     for (const q of raceRows().sort((x, y) => x.slot - y.slot)) if (!q.me) hud.mates.push({ slot: q.slot, name: q.name, hp: q.o ? 0 : q.hp, maxHp: 100, down: !!q.o && !q.out, conn: !q.out, tag: say(q.o ? 'raceTagOut' : 'raceTag', { n: q.w }) });
   } else for (const p of sim.players) if (p && !p.me) hud.mates.push(p);
@@ -591,7 +644,10 @@ function frame(hidden) {
   if (paused && solo) { if (!hidden && sim.ready) Render.draw(sim, 1, { shake: false, paused: true }); return; }
   if (!held) sim.setInput(readInput());
   acc += dt;
-  if (acc > 0.25) { if (sim.role !== 'guest' && !held) sim.skip(acc - DT); if (room) room.skip(acc - DT); acc = DT; }
+  if (acc > 0.25) {
+    if (race && hidden && !held) acc = Math.min(acc, 2);          /* سباق والصفحة مخفية: الجولة تمشي بوقتها (السباق ما فيه توقيف) */
+    else { if (sim.role !== 'guest' && !held) sim.skip(acc - DT); if (room) room.skip(acc - DT); acc = DT; }
+  }
   while (acc >= DT) {
     if (!held) sim.step(DT);
     acc -= DT;
@@ -635,11 +691,15 @@ function boot() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       if (sim && solo && sim.phase !== 'over') { paused = true; UI.paused(true); }
-      else if (sim && sess && sess.isHost && sim.phase !== 'lobby') sess.handover();   /* بغرفة الانتظار صاحبها يبقى صاحبها (يطلع يرسل الرقم ويرجع) */
+      else if (sim && sess && sess.isHost && roomSim().phase !== 'lobby') sess.handover();   /* بغرفة الانتظار صاحبها يبقى صاحبها (يطلع يرسل الرقم ويرجع) */
       saveRun();
     } else last = now();
   });
-  addEventListener('pagehide', () => { saveRun(); if (sess && sess.state === 'in') sess.leave(true); });
+  addEventListener('pagehide', () => {
+    saveRun();
+    if (race && !race.over) { raceQuit(); endRunStats(); }          /* قفل الصفحة أو أعادها بنص السباق: جولته تنحسب والباقين ما ينتظرونه */
+    if (sess && sess.state === 'in') sess.leave(true);
+  });
   /* الصفحة رجعت من ذاكرة المتصفح بعد ما طلعنا من الغرفة: نبدأ نظيف */
   addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   setInterval(() => { if (document.hidden) { try { frame(true); } catch (e) { console.error(e); } } }, 250);
