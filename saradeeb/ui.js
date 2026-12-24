@@ -29,7 +29,7 @@ const T = {
   rcPlay: 'يلعب', rcOut: 'طلع', backRoom: 'ارجع للغرفة', again: 'مرة ثانية',
   mate: 'رفيق آلي', mateDesc: 'يقاتل معك ويقوّمك لو طحت', mateOff: 'بدون',
   skins: 'الأشكال', gearSkins: 'أشكال {name}', gearHero: 'بطل مقفول', ptsYou: 'نقاطك', skBase: 'الأصلي', skOn: 'لابسه', skHave: 'عندك',
-  gearOpen: 'افتح {name}', gearShort: 'ناقصك {n}', gearHint: 'كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.', locked: 'مقفول',
+  gearOpen: 'افتح {name}', gearShort: 'ناقصك {n}', gearHint: 'من الموجة الثانية وفوق، كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.', locked: 'مقفول',
   ovPts: 'نقاط الجولة:', ovPtsAll: 'معك', stPts: 'نقاطك',
   badCode: 'اكتب رقم الغرفة، خمس أرقام', poor: 'ذهبك ما يكفي', copied: 'نسخنا الرقم', copyFail: 'ما قدرنا ننسخ، اكتبه بيدك',
   slotWait: 'ننتظر لاعب…', you: 'أنت', lag: 'الاتصال بطيء شوي', recon: 'النت ضعيف، نحاول نرجّعك…',

@@ -473,6 +473,19 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
   .cds{font-size:12px;line-height:1.2}
   .btn.big{min-height:44px}
 }
+/* جوال ضيق بالطول: الوصف ياخذ عرض الكرت كله تحت الأيقونة والاسم والسعر، بدل عمود ضيق يلفّ أربع سطور ويطلّع «جاهز» برا الشاشة */
+@media (orientation:portrait) and (max-width:359px){
+  .shp{gap:6px}
+  .card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:3px 8px;min-height:0;padding:5px 8px 6px}
+  .card .ctx{display:contents}
+  .card .cic{grid-area:1/1;width:38px;height:38px;margin:0}
+  .card .cn{grid-area:1/2}
+  .card .cp,.card .stamp{grid-area:1/3;margin:0}
+  .card .cds{grid-area:2/1/auto/-1;font-size:13px;line-height:1.3}
+  .card .ctag{grid-area:3/1/auto/-1}
+  .card.poor .cn,.card.poor .cds{opacity:.6}
+  .card.sold .cn,.card.sold .cds,.card.sold .ctag{opacity:.35}
+}
 @media (min-width:1000px) and (min-height:650px){
   .shp{gap:12px;padding:18px 18px 14px}
   .card{padding:16px 12px 12px;gap:8px}
@@ -576,6 +589,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
   .opts{grid-template-columns:1fr 1fr}
   .psb{grid-template-columns:1fr 1fr}
 }
+@media (orientation:landscape) and (max-height:345px){#shHow>.panel{gap:5px;padding:6px 12px}#shHow .ttl{font-size:24px}#shHow .tips{gap:5px}#shHow .tips li{padding:3px 8px}#shHow .tips p{font-size:13px;line-height:1.3}}      /* أصغر جوال بالعرض: «كيف ألعب؟» تدخل كلها (النص الإنجليزي أطول) */
 /* اختيار الصعوبة بالعرض: تحدي اليوم صف كامل، والصعوبات الثلاث جنب بعض (الاسم وتحته أحسن رقم) */
 @media (orientation:landscape) and (max-height:520px){
   #shDiff>.panel{max-width:660px}.dfl{grid-template-columns:1fr 1fr 1fr}

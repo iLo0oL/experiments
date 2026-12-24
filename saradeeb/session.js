@@ -155,7 +155,8 @@ function sendJ() {
   bus.pub(V + '/R/' + joinCode + '/j', JSON.stringify({ cid, pid: me.pid, name: me.name, hero: me.hero, tt: me.tt, sk: me.sk, v: ver, prev: prevCid }));
 }
 function tryJoin(code, secs, cand) {
-  joinCode = String(code); joinUntil = now() + secs; quickCand = !!cand; lastJ = -1e9;
+  joinCode = String(code); joinUntil = now() + secs; quickCand = !!cand;
+  lastJ = now() - 0.6;      /* أول دقّة بعد أقل من نص ثانية: لو الغرفة مفتوحة عندي بصفحة ثانية، تلحق تطلع قبل، فآخذ نفس خانتي بدل خانة جديدة */
   sess.code = joinCode;
   setState('joining');
 }
@@ -188,6 +189,7 @@ function onJoinReq(d) {
   if (!sess.isHost || !linkAlive || now() < hostHold || !d || !d.cid) return;
   const reply = w => bus.pub(V + '/C/' + d.cid + '/w', JSON.stringify(Object.assign({ c: sess.code }, w)));
   if (d.v !== ver) { reply({ ok: 0, why: 'ver' }); return; }
+  if (d.pid === me.pid && d.cid !== cid && d.cid !== prevCid) { reply({ ok: 0, why: 'self' }); return; }      /* صاحب الغرفة فتحها بصفحة ثانية من نفس المتصفح: ما ياخذ خانة ثانية بغرفته */
   const t = now();
   let m = members.find(q => q.cid === d.cid);
   if (!m) {
@@ -376,7 +378,7 @@ function onWelcome(w) {
     /* كنت بالغرفة وطلعت منها (انقطاع طويل) وخانتي راحت لغيري: أطلع، ما أظل أرسل على خانة مو لي */
     if (sess.state !== 'joining') { fail(w.why === 'ver' ? 'ver' : 'full'); return; }
     if (quickCand) { refused.set(String(sess.code), w.why === 'ver' ? Infinity : now() + 30); setState('searching'); searchUntil = now(); }
-    else fail(w.why === 'ver' ? 'ver' : 'full');
+    else fail(w.why === 'ver' ? 'ver' : w.why === 'self' ? 'self' : 'full');
     return;
   }
   enterRoom(w);

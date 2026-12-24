@@ -443,7 +443,10 @@ const EN = {
   "الصعوبة": "Difficulty",
   "قدرته": "Ability",
   "وحش": "kills",
-  "تعادل!": "It's a tie!"
+  "تعادل!": "It's a tie!",
+  "الغرفة انفتحت بصفحة ثانية، فطلعت من هنا": "This room was opened in another tab, so you left it here",
+  "الغرفة مفتوحة عندك بصفحة ثانية، ارجع لها": "This room is open in your other tab. Go back to it",
+  "من الموجة الثانية وفوق، كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.": "From wave two on, every wave you reach earns a point. Hard and Hell give more."
 };
 const AR = /[\u0600-\u06FF]/, RUN = /[\u0600-\u06FF]+(?:[ \u00A0][\u0600-\u06FF]+)*/g, KEY = 'saradeeb.lang';
 let lang = 'ar';

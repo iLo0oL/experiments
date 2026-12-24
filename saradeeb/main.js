@@ -44,6 +44,7 @@ function loadProfile() {
 }
 const prof = loadProfile();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(prof)); } catch (e) { /* خاص/ممتلي */ } }
+try { if (localStorage.getItem(KEY) === null) save(); } catch (e) { /* بدون تخزين */ }      /* أول فتحة: نثبّت رقم اللاعب على طول، عشان صفحة ثانية تاخذ نفسه */
 const heroOpen = id => !!D.heroes[id] && (!D.heroes[id].lock || !!prof.own['h:' + id]);
 const skinOf = (id, n) => (D.skins && D.skins[id] && D.skins[id][n - 1]) || null;
 const skinOpen = (id, n) => n === 0 || !!(skinOf(id, n) && prof.own['s:' + id + ':' + n]);
@@ -143,6 +144,7 @@ function connectingText(s) { return s === 'searching' ? 'ندوّر لك غرف�
 function onState(s, why) {
   if (s === 'connecting' || s === 'searching' || s === 'joining') {
     if (!sim) { UI.screen('connecting'); UI.connecting({ text: connectingText(s) }); }
+    if (s === 'joining' && !sim) { tabJoinAt = now(); tabSay({ t: 'join', code: sess.code }); }      /* لو الغرفة مفتوحة بصفحة ثانية عندي: تطلع منها */
     return;
   }
   if (s === 'in') {
@@ -169,7 +171,7 @@ function onState(s, why) {
     /* الغرفة ما ردّت: نخفي «ارجع للغرفة»، والتطويرات المحفوظة تبقى لو دخلها بالرقم بعدين */
     if (why === 'notfound' && prof.run && String(prof.run.code) === triedCode) { prof.run.gone = true; save(); }
     if (race && !race.over) endRunStats();          /* سباق وانقطع الاتصال نهائي: الجولة تنحسب مثل اللي يطلع بالزر */
-    toMenu(say(why === 'notfound' ? 'notfound' : why === 'full' ? 'full' : why === 'ver' ? 'ver' : why === 'offline' ? 'timeout' : 'timeout'));
+    toMenu(say(why === 'notfound' ? 'notfound' : why === 'full' ? 'full' : why === 'ver' ? 'ver' : why === 'self' ? 'tabHeld' : why === 'offline' ? 'timeout' : 'timeout'));
   }
 }
 function onRoster(r) {
@@ -362,6 +364,43 @@ function leaveRoom() {
   toMenu();
 }
 
+/* ------------------------------------------------------------------ نفس المتصفح بصفحتين
+   الملف المحفوظ واحد للصفحتين: لما صفحة تحفظ، الثانية تاخذ نسختها، عشان حفظها بعدين ما يمسح جولة أو نقاط.
+   ولو دخلت الصفحة الجديدة غرفة مفتوحة بالقديمة: القديمة تطلع (وإلا اللاعب ياخذ خانتين)، والجولة الجماعية تكمل بالجديدة.
+   لو القديمة هي صاحبة الغرفة تبقى (طلوعها يهز الغرفة)، والجديدة ترجع للقائمة مع تنبيه. */
+addEventListener('storage', e => {
+  if (e.key !== KEY || !e.newValue) return;
+  const p = loadProfile();
+  if (p.pid !== prof.pid) return;
+  const mine = bookDirty ? { book: prof.book, combos: prof.ach.combos, falcon: prof.ach.falcon } : null;      /* عدّادات جولتي اللي ما انحفظت للحين */
+  for (const k in prof) if (!(k in p)) delete prof[k];
+  Object.assign(prof, p);
+  if (mine) {
+    for (const k in mine.book) prof.book[k] = Math.max(prof.book[k] | 0, mine.book[k] | 0);
+    Object.assign(prof.ach.combos, mine.combos); if (mine.falcon) prof.ach.falcon = 1;
+  }
+  applyAudio(); pushProfile();
+});
+const tabId = rid(8);
+let tabs = null, tabJoinAt = -1e9;
+function tabSay(m) { if (tabs) try { tabs.postMessage(Object.assign({ tab: tabId, at: Date.now() }, m)); } catch (e) { /* القناة مقفولة */ } }
+function onTab(m) {
+  if (!m || m.tab === tabId || !sess || !m.code || sess.code !== m.code) return;
+  if (m.t === 'join') {
+    if (!sim || solo) return;                                    /* أنا مو داخل هالغرفة */
+    if (sess.isHost && Date.now() - m.at < 2000) { tabSay({ t: 'held', code: m.code, to: m.tab }); return; }
+    clearTimeout(quickTimer);
+    if (race) { raceQuit(); if (!race.over) endRunStats(); }       /* السباق ما ينتقل: ينحسب لي لين هنا */
+    else saveRun();                                               /* الجولة الجماعية تكمل بالصفحة الجديدة بنفس التطويرات */
+    sess.leave(true);
+    toMenu(say('tabMoved'), 'info');
+  } else if (m.t === 'held' && m.to === tabId && now() - tabJoinAt < 4) {
+    if (sim) leaveRoom(); else { sess.leave(true); toMenu(); }
+    UI.toast(say('tabHeld'), 'info');
+  }
+}
+try { tabs = new BroadcastChannel('saradeeb.tabs'); tabs.onmessage = e => onTab(e.data); } catch (e) { /* متصفح قديم: بدون */ }
+
 /* ------------------------------------------------------------------ الحفظ والقائمة */
 function saveRun() {
   if (!sim || solo || !sess || !sess.code) return;
@@ -386,7 +425,7 @@ function endRunStats() {
   if (isBest) prof.best.byDiff[di] = s.wave;
   if (s.wave > prof.best.wave) prof.best.wave = s.wave;
   if (s.wave > (prof.best.byHero[s.hero] || 0)) prof.best.byHero[s.hero] = s.wave;
-  const pts = Math.max(0, Math.round(s.wave * (D.rules.ptsDiff[di] || 1)));      /* نقطة لكل موجة، والصعب والجحيم أكثر */
+  const pts = s.wave < (D.rules.ptsFrom || 1) ? 0 : Math.max(0, Math.round(s.wave * (D.rules.ptsDiff[di] || 1)));      /* نقطة لكل موجة، والصعب والجحيم أكثر. اللي ما عدّى أول موجة ما ياخذ شي */
   prof.pts += pts;
   bookDirty = false; save();
   checkTitles();
