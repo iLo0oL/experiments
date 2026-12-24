@@ -446,7 +446,31 @@ const EN = {
   "تعادل!": "It's a tie!",
   "الغرفة انفتحت بصفحة ثانية، فطلعت من هنا": "This room was opened in another tab, so you left it here",
   "الغرفة مفتوحة عندك بصفحة ثانية، ارجع لها": "This room is open in your other tab. Go back to it",
-  "من الموجة الثانية وفوق، كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.": "From wave two on, every wave you reach earns a point. Hard and Hell give more."
+  "من الموجة الثانية وفوق، كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.": "From wave two on, every wave you reach earns a point. Hard and Hell give more.",
+  "انقل تقدمك لجهاز ثاني": "Move progress to another device",
+  "انقل تقدمك": "Move your progress",
+  "احفظ نقاطك وأبطالك وأشكالك وألقابك برمز، واكتبه بجهازك الثاني فيصير تقدمك واحد على الاثنين.": "Save your points, heroes, skins and titles under a code. Enter it on your other device and both share one progress.",
+  "احفظ تقدمي وأعطني رمز": "Save my progress and give me a code",
+  "رمز التقدم": "Progress code",
+  "الرمز": "Code",
+  "عندي رمز": "I have a code",
+  "لو هذا الجهاز عليه تقدم، ينجمع مع تقدم الرمز وما يضيع منه شي.": "If this device already has progress, it is added to the code's progress. Nothing is lost.",
+  "رمز تقدمك": "Your progress code",
+  "اكتبه بجهازك الثاني من «الإعدادات». ولا تعطيه أحد، اللي معه الرمز يقدر يغيّر تقدمك.": "Enter it on your other device under Settings. Keep it to yourself: anyone with the code can change your progress.",
+  "انسخ الرمز": "Copy code",
+  "افصل هذا الجهاز": "Unlink this device",
+  "تقدمك محفوظ، وأجهزتك كلها عليها نفس التقدم": "Your progress is saved and the same on all your devices",
+  "نزامن تقدمك…": "Syncing your progress…",
+  "ما قدرنا نوصل السيرفر. تقدمك باقي على جهازك، وبنحاول بعدين": "Could not reach the server. Your progress is safe on this device and we will try again later",
+  "هالرمز ما عاد موجود. افصل الجهاز واحفظ برمز جديد": "This code no longer exists. Unlink this device and save under a new code",
+  "الرمز عشر خانات، تأكد منه": "The code is ten characters. Check it",
+  "نسخنا الرمز": "Code copied",
+  "انحفظ تقدمك، وهذا رمزك": "Progress saved. This is your code",
+  "انربط الجهاز، وتقدمك صار واحد": "Device linked. Your progress is now shared",
+  "انفصل هذا الجهاز، وتقدمه باقي عليه": "Device unlinked. Its progress stays on it",
+  "ما لقينا هالرمز، تأكد منه": "Code not found. Check it",
+  "ما قدرنا نوصل السيرفر، جرّب بعد شوي": "Could not reach the server. Try again shortly",
+  "جرّبت كثير، استنى شوي وارجع": "Too many tries. Wait a bit and come back"
 };
 const AR = /[\u0600-\u06FF]/, RUN = /[\u0600-\u06FF]+(?:[ \u00A0][\u0600-\u06FF]+)*/g, KEY = 'saradeeb.lang';
 let lang = 'ar';

@@ -582,6 +582,20 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .rows li.bk .ic{image-rendering:pixelated}
 #bdState{text-align:center;font-size:15px;font-weight:700;color:var(--l);padding:18px 4px}
 #cfText{text-align:center;font:700 26px/1.2 var(--px);padding:4px 0 6px}
+/* انقل تقدمك */
+.clb{display:grid;gap:10px}
+.clh{text-align:center;font:700 13px/1.4 var(--tx);color:var(--g)}
+.code.cl{font-size:46px;letter-spacing:.03em;text-indent:.03em;padding-bottom:6px;white-space:nowrap}
+.join.cl input{flex:1;width:0;min-width:0;font-size:26px;letter-spacing:.03em;text-transform:uppercase}
+.join.cl input::placeholder{letter-spacing:0;text-transform:none}
+.join.cl .btn{flex:none;padding-inline:14px}
+#clState.good{color:var(--e)}#clState.bad{color:var(--x)}
+@media (orientation:landscape) and (max-height:520px){
+  #shCloud>.panel{max-width:600px}
+  .clb{gap:6px}.code.cl{font-size:38px}#shCloud .codebox{padding:5px 10px 6px;gap:2px}
+  #clOff{grid-template-columns:1fr 1fr;align-items:center}#clOff .note,#clOff .clh{grid-column:1/-1}
+  #clOn{grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:12px}#clOn .codebox{grid-row:1/4}
+}
 @media (min-width:700px),(orientation:landscape) and (max-height:520px){
   #shHow>.panel{max-width:760px}
   .tips{grid-template-columns:1fr 1fr}
@@ -800,6 +814,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
         <div class="psb">
           <button class="btn gold" id="bResume" type="button">كمّل اللعب</button>
           <button class="btn red" id="bLeave" type="button">اطلع من الغرفة</button>
+          <button class="btn" id="bCloud" type="button" hidden>انقل تقدمك لجهاز ثاني</button>
           <button class="btn gold" id="bSetClose" type="button" data-snd="back" hidden>تمام</button>
         </div>
       </div>
@@ -866,6 +881,32 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
       </div>
     </div>
 
+    <!-- تقدمك على أكثر من جهاز -->
+    <div class="sheet" id="shCloud" hidden>
+      <div class="panel" role="dialog" aria-labelledby="clTitle">
+        <h2 class="ttl" id="clTitle">انقل تقدمك</h2>
+        <div class="clb" id="clOff">
+          <p class="note">احفظ نقاطك وأبطالك وأشكالك وألقابك برمز، واكتبه بجهازك الثاني فيصير تقدمك واحد على الاثنين.</p>
+          <button class="btn gold" id="bCloudNew" type="button">احفظ تقدمي وأعطني رمز</button>
+          <form class="join cl" id="fCloud" novalidate>
+            <input id="inCloud" type="text" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="رمز التقدم" placeholder="الرمز" dir="ltr" lang="en">
+            <button class="btn" id="bCloudLink" type="submit" data-snd="none">عندي رمز</button>
+          </form>
+          <p class="clh">لو هذا الجهاز عليه تقدم، ينجمع مع تقدم الرمز وما يضيع منه شي.</p>
+        </div>
+        <div class="clb" id="clOn" hidden>
+          <div class="codebox panel"><small>رمز تقدمك</small><div class="code cl" id="clCode" data-keep lang="en"></div></div>
+          <p class="note" id="clState" role="status"></p>
+          <p class="clh">اكتبه بجهازك الثاني من «الإعدادات». ولا تعطيه أحد، اللي معه الرمز يقدر يغيّر تقدمك.</p>
+          <div class="row2">
+            <button class="btn" id="bCloudCopy" type="button" data-snd="none">انسخ الرمز</button>
+            <button class="btn" id="bCloudOff" type="button">افصل هذا الجهاز</button>
+          </div>
+        </div>
+        <button class="btn" id="bCloudClose" type="button" data-snd="back">رجوع</button>
+      </div>
+    </div>
+
     <!-- تأكيد -->
     <div class="sheet" id="shConfirm" hidden>
       <div class="panel" role="alertdialog" aria-labelledby="cfText">
@@ -887,6 +928,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 <script src="mobs.js"></script>
 <script src="sim.js"></script>
 <script src="mate.js"></script>
+<script src="cloud.js"></script>
 <script src="session.js"></script>
 <script src="net.js"></script>
 <script src="art.js"></script>

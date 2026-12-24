@@ -51,6 +51,7 @@ async function migrate() {
     create index if not exists maps_top on maps(likes desc, plays desc, created_at desc);
     create index if not exists maps_new on maps(created_at desc);
     create table if not exists map_likes(map_id text not null references maps(id) on delete cascade, pid text not null, primary key(map_id, pid));
+    create table if not exists saves(id text primary key, app text not null, rev int not null default 1, body jsonb not null, created_at bigint not null, updated_at bigint not null, seen_at bigint not null);
   `);
 }
 async function kvGet(k) { const r = await q('select v from kv where k=$1', [k]); return r.rows[0] ? r.rows[0].v : null; }
@@ -94,7 +95,7 @@ const routes = [];
 const route = (method, path, fn) => routes.push({ method, re: new RegExp('^' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), fn });
 
 route('GET', '/', async () => ({ ok: true, app: 'تجارب', msg: 'السيرفر شغّال' }));
-route('GET', '/health', async () => { await q('select 1'); return { ok: true, relay: relay ? relay.info() : null }; });
+route('GET', '/health', async () => { await q('select 1'); return { ok: true, saves: true, relay: relay ? relay.info() : null }; });
 
 /* ---------- المستندات ---------- */
 const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
@@ -361,6 +362,48 @@ route('POST', '/api/scores/:board', async (req, b, p) => {
   const hi = isHi(p.board);
   await q(`insert into scores(board, pid, name, val, created_at) values($1,$2,$3,$4,$5) on conflict(board, pid) do update set name=excluded.name, val=${hi ? 'greatest' : 'least'}(scores.val, excluded.val), created_at=case when excluded.val ${hi ? '>' : '<'} scores.val then excluded.created_at else scores.created_at end`, [p.board, pid, name, v, now()]);
   return boardOut(p.board, pid);
+});
+
+/* ---------- تقدم الألعاب بين الأجهزة ----------
+   اللعبة ترفع تقدم اللاعب وتاخذ رمز من عشر خانات، تدخله بجهاز ثاني فيصير الجهازين على نفس التقدم.
+   الرمز هو المفتاح الوحيد (نحفظ بصمته بس). الدمج بين الأجهزة تسويه اللعبة، والسيرفر يحفظ ويمنع الكتابة فوق نسخة أحدث (rev). */
+const SAVE_APPS = ['saradeeb'], SAVE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', SAVE_RE = /^[A-HJ-NP-Z2-9]{10}$/, SAVE_MAX = 24 * 1024;
+const saveCode = () => Array.from(crypto.randomBytes(10), b => SAVE_ABC[b & 31]).join('');
+const saveId = (app, code) => sha('save:' + app + ':' + code);
+function saveIn(b) {
+  const app = str(b.app, 20); if (!SAVE_APPS.includes(app)) fail(400, 'bad_app');
+  if (!isObj(b.body)) fail(400, 'bad_body');
+  const json = JSON.stringify(b.body); if (json.length > SAVE_MAX) fail(413, 'too_big');
+  return { app, json };
+}
+route('POST', '/api/saves', async (req, b) => {
+  limit(req, 'saves-new', 8, 3600e3);
+  const { app, json } = saveIn(b), t = now();
+  for (let i = 0; i < 4; i++) {
+    const code = saveCode();
+    const r = await q('insert into saves(id, app, rev, body, created_at, updated_at, seen_at) values($1,$2,1,$3,$4,$4,$4) on conflict(id) do nothing', [saveId(app, code), app, json, t]);
+    if (r.rowCount) return { code, rev: 1 };
+  }
+  fail(500, 'server');
+});
+route('GET', '/api/saves/:code', async (req, b, p, url) => {
+  limit(req, 'saves-get', 240, 3600e3);
+  const app = str(url.searchParams.get('app'), 20); if (!SAVE_APPS.includes(app) || !SAVE_RE.test(p.code)) fail(400, 'bad_code');
+  const id = saveId(app, p.code), r = (await q('select rev, body, seen_at from saves where id=$1', [id])).rows[0];
+  if (!r) fail(404, 'not_found');
+  if (now() - +r.seen_at > 864e5) await q('update saves set seen_at=$1 where id=$2', [now(), id]);
+  return { rev: r.rev, body: r.body };
+});
+route('POST', '/api/saves/:code', async (req, b, p) => {
+  limit(req, 'saves-put', 240, 3600e3);
+  if (!SAVE_RE.test(p.code)) fail(400, 'bad_code');
+  const { app, json } = saveIn(b), rev = int(b.rev), id = saveId(app, p.code), t = now();
+  if (rev == null || rev < 1) fail(400, 'bad_rev');
+  const r = await q('update saves set body=$1, rev=rev+1, updated_at=$2, seen_at=$2 where id=$3 and rev=$4 returning rev', [json, t, id, rev]);
+  if (r.rowCount) return { rev: r.rows[0].rev };
+  const cur = (await q('select rev, body from saves where id=$1', [id])).rows[0];
+  if (!cur) fail(404, 'not_found');
+  return { conflict: true, rev: cur.rev, body: cur.body };      /* جهاز ثاني سبق: اللعبة تدمج وتعيد */
 });
 
 route('GET', '/api/push/key', async () => ({ key: (await vapid()).publicKey }));
@@ -763,7 +806,7 @@ let relay = null;
 try { relay = require('./relay').attach(server, { origins: ORIGINS }); } catch (e) { console.error('relay', e.message); }
 
 async function cleanupTick() {
-  try { await q('delete from docs where last_read < $1', [now() - 400 * 864e5]); await q('delete from reminders where day < $1', [addDaysISO(todayISO(), -30)]); await q('delete from bookings where starts < $1', [now() - 400 * 864e5]); await q('delete from scores where created_at < $1', [now() - 60 * 864e5]); await q('delete from maps where likes=0 and plays<3 and created_at < $1', [now() - 365 * 864e5]); } catch (e) { console.error('cleanup', e.message); }
+  try { await q('delete from docs where last_read < $1', [now() - 400 * 864e5]); await q('delete from reminders where day < $1', [addDaysISO(todayISO(), -30)]); await q('delete from bookings where starts < $1', [now() - 400 * 864e5]); await q('delete from scores where created_at < $1', [now() - 60 * 864e5]); await q('delete from saves where seen_at < $1', [now() - 500 * 864e5]); await q('delete from maps where likes=0 and plays<3 and created_at < $1', [now() - 365 * 864e5]); } catch (e) { console.error('cleanup', e.message); }
 }
 process.on('unhandledRejection', e => console.error('unhandled', e));
 async function start() {
