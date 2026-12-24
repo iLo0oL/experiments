@@ -6,9 +6,11 @@ const SRD = (globalThis.SRD = globalThis.SRD || {});
 const { Data: D, Sim, Session, Net, UI, Mate } = SRD;
 const Audio = SRD.Audio || { fx() {}, music() {}, set() {}, sfx() {}, unlock() {} };
 const Render = SRD.Render || { init() {}, resize() {}, draw() {}, fx() {}, worldToScreen: (x, y) => ({ x, y }), screenToWorld: (x, y) => ({ x, y }) };
-const DT = Sim.DT, KEY = 'saradeeb.v1', SERVER = 'https://experiments-production-0455.up.railway.app';
+const DT = Sim.DT, KEY = 'saradeeb.v1';
 const say = D.say, now = () => performance.now() / 1000;
 const qs = new URLSearchParams(location.search);
+/* ‎?api= للتجربة المحلية بس (ما يقبل غير هالجهاز) */
+const SERVER = /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(qs.get('api') || '') ? qs.get('api') : 'https://experiments-production-0455.up.railway.app';
 
 /* ------------------------------------------------------------------ ملف اللاعب */
 const touchDev = (() => { try { return matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches; } catch (e) { return false; } })();
@@ -17,7 +19,13 @@ function loadProfile() {
   let p = null;
   try { p = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* أول مرة */ }
   if (!p || typeof p !== 'object') p = {};
+  return fixProfile(p);
+}
+/* يكمّل الناقص ويصلح اللي ما يصلح (ملف قديم، أو نسخة جاية من جهاز ثاني) */
+function fixProfile(p) {
   if (!/^[a-z0-9]{6,24}$/.test(p.pid || '')) p.pid = rid(12);
+  if (p.acct && !/^[a-z0-9]{6,24}$/.test(p.acct)) delete p.acct;      /* مربوط برمز: رقمه بقوائم الأبطال واحد على كل أجهزته */
+  if (p.sync && (typeof p.sync !== 'object' || !/^[A-HJ-NP-Z2-9]{10}$/.test(p.sync.code || ''))) delete p.sync;
   if (typeof p.name !== 'string' || !p.name.trim()) p.name = (SRD.L ? SRD.L.t('بطل') : 'بطل') + Math.floor(10 + Math.random() * 90);
   if (!D.heroes[p.hero]) p.hero = 'knight';
   /* التقدم الدائم: نقاط تتجمع من كل جولة + اللي انفتح فيها (h:بطل، s:بطل:رقم الشكل) + الشكل المختار لكل بطل */
@@ -42,8 +50,11 @@ function loadProfile() {
   if (!D.heroes[p.mate] || (D.heroes[p.mate].lock && !p.own['h:' + p.mate])) p.mate = '';      /* الرفيق الآلي: بطله، أو فاضي = بدون */
   return p;
 }
+const Cloud = SRD.Cloud;
+let cloudState = '', cloudJob = null, cloudTimer = 0, cloudQuiet = false, cloudAt = -1e9;      /* المزامنة بين الأجهزة (تحت، قسم «تقدمك على أكثر من جهاز») */
 const prof = loadProfile();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(prof)); } catch (e) { /* خاص/ممتلي */ } }
+const cloudOn = () => !!(Cloud && prof.sync && prof.sync.code && !prof.sync.off);
+function save() { try { localStorage.setItem(KEY, JSON.stringify(prof)); } catch (e) { /* خاص/ممتلي */ } cloudSoon(); }
 try { if (localStorage.getItem(KEY) === null) save(); } catch (e) { /* بدون تخزين */ }      /* أول فتحة: نثبّت رقم اللاعب على طول، عشان صفحة ثانية تاخذ نفسه */
 const heroOpen = id => !!D.heroes[id] && (!D.heroes[id].lock || !!prof.own['h:' + id]);
 const skinOf = (id, n) => (D.skins && D.skins[id] && D.skins[id][n - 1]) || null;
@@ -65,7 +76,7 @@ function titleVal(t) { let v = 0; try { v = Math.floor(+t.get(prof)) || 0; } cat
 const titleRows = () => D.titles.map(t => ({ id: t.id, name: t.name, desc: t.desc, need: t.need, have: Math.min(t.need, titleVal(t)), open: !!prof.titles[t.id] }));
 function pushProfile() {
   UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, stats: prof.stats, diff: prof.diff, rejoin: sim ? null : rejoinInfo(),
-    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo(), pts: prof.pts, own: prof.own, skin: prof.skin, mate: prof.mate });
+    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo(), pts: prof.pts, own: prof.own, skin: prof.skin, mate: prof.mate, cloud: cloudInfo() });
 }
 /* نفحص الإنجازات ونفتح الألقاب الجديدة. وقت اللعب التنبيه قصير عشان ما يغطي الشاشة */
 let bookDirty = false;
@@ -368,8 +379,8 @@ function leaveRoom() {
    الملف المحفوظ واحد للصفحتين: لما صفحة تحفظ، الثانية تاخذ نسختها، عشان حفظها بعدين ما يمسح جولة أو نقاط.
    ولو دخلت الصفحة الجديدة غرفة مفتوحة بالقديمة: القديمة تطلع (وإلا اللاعب ياخذ خانتين)، والجولة الجماعية تكمل بالجديدة.
    لو القديمة هي صاحبة الغرفة تبقى (طلوعها يهز الغرفة)، والجديدة ترجع للقائمة مع تنبيه. */
-addEventListener('storage', e => {
-  if (e.key !== KEY || !e.newValue) return;
+addEventListener('storage', e => { if (e.key === KEY && e.newValue) adoptStored(); });
+function adoptStored() {
   const p = loadProfile();
   if (p.pid !== prof.pid) return;
   const mine = bookDirty ? { book: prof.book, combos: prof.ach.combos, falcon: prof.ach.falcon } : null;      /* عدّادات جولتي اللي ما انحفظت للحين */
@@ -380,7 +391,7 @@ addEventListener('storage', e => {
     Object.assign(prof.ach.combos, mine.combos); if (mine.falcon) prof.ach.falcon = 1;
   }
   applyAudio(); pushProfile();
-});
+}
 const tabId = rid(8);
 let tabs = null, tabJoinAt = -1e9;
 function tabSay(m) { if (tabs) try { tabs.postMessage(Object.assign({ tab: tabId, at: Date.now() }, m)); } catch (e) { /* القناة مقفولة */ } }
@@ -400,6 +411,100 @@ function onTab(m) {
   }
 }
 try { tabs = new BroadcastChannel('saradeeb.tabs'); tabs.onmessage = e => onTab(e.data); } catch (e) { /* متصفح قديم: بدون */ }
+
+/* ------------------------------------------------------------------ تقدمك على أكثر من جهاز
+   السيرفر يحفظ نسخة وحدة برمز، وكل جهاز مربوط فيه يزامن: أول ما تفتح اللعبة، بعد كل جولة، وبعد أي شراء أو تغيير.
+   prof.sync = { code, base: آخر نسخة زامنتها, rev, seq, at, sent, off }. المنطق نفسه في cloud.js. */
+const inRun = () => !!sim && sim.phase !== 'over' && sim.phase !== 'lobby';
+function cloudInfo() { const s = prof.sync; return { code: cloudOn() ? s.code : '', old: s && s.off ? s.code : '', state: cloudState }; }
+function cloudSave() { cloudQuiet = true; save(); cloudQuiet = false; }
+const cloudErr = e => { const m = e && e.message; return m === '404' ? 'gone' : m === '429' ? 'rate' : 'offline'; };
+/* بعد أي حفظ: نزامن بعد شوي، بس مو بنص الجولة، ومو إذا ما تغيّر شي ينتقل */
+function cloudSoon(ms) {
+  if (cloudQuiet || !cloudOn()) return;
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(() => {
+    if (!cloudOn() || inRun()) return;
+    if (prof.sync.base && Cloud.same(Cloud.pack(prof), prof.sync.base) && now() - cloudAt < 120) return;
+    cloudSync();
+  }, ms || 4000);
+}
+/* صفحتين بنفس المتصفح ما يزامنون بنفس اللحظة */
+const cloudLock = fn => (navigator.locks && navigator.locks.request ? navigator.locks.request('saradeeb.cloud', fn) : fn());
+function cloudSync() {
+  if (!cloudOn()) return Promise.resolve(false);
+  if (cloudJob) return cloudJob;
+  cloudState = 'busy'; pushProfile();
+  cloudJob = cloudLock(cloudRun).then(() => { cloudState = 'ok'; return true; }, e => { cloudState = cloudErr(e); return false; })
+    .then(r => { cloudJob = null; cloudAt = now(); pushProfile(); return r; });
+  return cloudJob;
+}
+async function cloudRun() {
+  adoptStored();
+  const dev = prof.pid, path = '/api/saves/' + prof.sync.code;
+  let S = await api(path + '?app=saradeeb');
+  for (let i = 0; i < 4; i++) {
+    const body = S.body && typeof S.body === 'object' ? S.body : {}, sb = Cloud.pack(body), seqs = body.seqs && typeof body.seqs === 'object' ? body.seqs : {};
+    /* محاولة سابقة انقطعت قبل ما يوصلنا الرد: لو السيرفر استلمها، اللي أرسلته وقتها صار هو الأساس (وإلا ينحسب مرتين) */
+    if (prof.sync.sent) { if ((seqs[dev] | 0) >= prof.sync.sent.seq) { prof.sync.base = prof.sync.sent.snap; prof.sync.seq = prof.sync.sent.seq; } delete prof.sync.sent; }
+    const L = Cloud.pack(prof), M = Cloud.merge(L, prof.sync.base || null, sb);
+    let rev = S.rev;
+    if (!Cloud.same(M, sb)) {
+      const seq = (prof.sync.seq | 0) + 1;
+      prof.sync.sent = { seq, snap: L }; cloudSave();
+      const r = await api(path, { app: 'saradeeb', rev: S.rev, body: Object.assign({}, M, { acct: body.acct || prof.pid, seqs: Object.assign({}, seqs, { [dev]: seq }) }) });
+      if (r.conflict) { delete prof.sync.sent; S = r; continue; }      /* جهازي الثاني سبقني: أدمج مع نسخته وأعيد */
+      rev = r.rev; prof.sync.seq = seq; delete prof.sync.sent;
+    }
+    /* اللي تغيّر عندي وقت الانتظار (شراء، جولة خلصت) ينضاف فوق النسخة المدموجة ويروح بالمزامنة الجاية */
+    const cur = Cloud.pack(prof), fin = Cloud.same(cur, L) ? M : Cloud.merge(cur, L, M);
+    Cloud.apply(prof, fin); fixProfile(prof);
+    if (/^[a-z0-9]{6,24}$/.test(body.acct || '')) prof.acct = body.acct;
+    Object.assign(prof.sync, { base: M, rev, at: Date.now() });
+    cloudSave();
+    if (sess) sess.setMe({ name: prof.name, hero: prof.hero, sk: mySkin(), tt: D.titleNo(prof.title) });
+    if (sim && solo && sim.phase === 'over') soloRoster();
+    checkTitles();
+    if (!Cloud.same(Cloud.pack(prof), M)) cloudSoon(1500);
+    return;
+  }
+  throw new Error('busy');
+}
+/* رمز جديد: نرفع تقدم هذا الجهاز */
+function cloudNew() {
+  if (!Cloud || cloudJob) return;
+  cloudState = 'busy'; pushProfile();
+  const L = Cloud.pack(prof);
+  cloudJob = api('/api/saves', { app: 'saradeeb', body: Object.assign({}, L, { acct: prof.pid, seqs: { [prof.pid]: 1 } }) }).then(r => {
+    if (!Cloud.CODE_RE.test(r.code || '')) throw new Error('bad');
+    prof.sync = { code: r.code, base: L, rev: r.rev, seq: 1, at: Date.now() }; prof.acct = prof.pid;
+    cloudSave(); cloudState = 'ok'; UI.toast(say('cloudMade'), 'good');
+  }, e => { cloudState = ''; UI.toast(say(cloudErr(e) === 'rate' ? 'cloudRate' : 'cloudOffline'), 'bad'); })
+    .then(() => { cloudJob = null; cloudAt = now(); pushProfile(); });
+}
+/* ربط برمز موجود: تقدم هذا الجهاز ينجمع مع تقدم الرمز */
+function cloudLink(code) {
+  code = Cloud ? Cloud.cleanCode(code) : '';
+  if (!Cloud || cloudJob || cloudOn()) return;
+  if (!Cloud.CODE_RE.test(code)) { UI.toast(say('cloudBadCode'), 'bad'); return; }
+  const old = prof.sync;
+  prof.sync = old && old.code === code ? Object.assign({}, old) : { code, base: null, seq: 0 };      /* نفس رمزي السابق: أكمل من آخر مزامنة، ما ينجمع تقدمي مرتين */
+  delete prof.sync.off;
+  cloudSave();
+  cloudSync().then(ok => {
+    if (ok) { UI.toast(say('cloudLinked'), 'good'); return; }
+    const why = cloudState;
+    if (old) prof.sync = old; else delete prof.sync;
+    cloudSave(); cloudState = ''; pushProfile();
+    UI.toast(say(why === 'gone' ? 'cloudNoCode' : why === 'rate' ? 'cloudRate' : 'cloudOffline'), 'bad');
+  });
+}
+function cloudOff() {
+  if (!cloudOn() || cloudJob) return;
+  clearTimeout(cloudTimer);
+  prof.sync.off = true; delete prof.acct; cloudSave(); cloudState = ''; pushProfile();
+  UI.toast(say('cloudOffDone'), 'info');
+}
 
 /* ------------------------------------------------------------------ الحفظ والقائمة */
 function saveRun() {
@@ -449,13 +554,13 @@ const rows = d => (d.top || []).map(r => ({ name: r.name, wave: Math.floor((8640
 function showBoard(kind, diff) {
   if (diff === 'd') kind = 'solo'; else diff = Math.max(0, Math.min(D.diffs.length - 1, diff | 0));
   UI.board({ kind, diff, rows: [], state: 'loading' });
-  api('/api/scores/' + boardId(kind, diff) + '?p=' + encodeURIComponent(prof.pid)).then(
+  api('/api/scores/' + boardId(kind, diff) + '?p=' + encodeURIComponent(prof.acct || prof.pid)).then(
     d => UI.board({ kind, diff, rows: rows(d), state: 'ok' }), () => UI.board({ kind, diff, rows: [], state: 'error' }));
 }
 function submitScore(s, team, done) {
   const v = Math.max(10, 86400 - (Math.min(86, s.wave) * 1000 + Math.min(999, s.kills)));
   if (s.wave < 1) return;
-  api('/api/scores/' + (s.daily ? dailyBoard(dailyDay) : boardId(team ? 'team' : 'solo', s.diff)), { p: prof.pid, name: prof.name.slice(0, 16), v }).then(d => { if (d && d.me) done(d.me.rank); }, () => {});
+  api('/api/scores/' + (s.daily ? dailyBoard(dailyDay) : boardId(team ? 'team' : 'solo', s.diff)), { p: prof.acct || prof.pid, name: prof.name.slice(0, 16), v }).then(d => { if (d && d.me) done(d.me.rank); }, () => {});
 }
 function showOver() {
   if (overShown || !sim) return;
@@ -539,6 +644,10 @@ function onAction(a, p) {
       prof.title = prof.title === p.id ? '' : p.id; save(); pushProfile();
       if (sess) sess.setMe({ tt: D.titleNo(prof.title) });
       break;
+    case 'cloudNew': if (!cloudOn()) cloudNew(); break;
+    case 'cloudLink': cloudLink(p.code); break;
+    case 'cloudOff': cloudOff(); break;
+    case 'cloudSync': if (!inRun()) cloudSync(); break;
     case 'emote': if (sim) sim.emote(p.i | 0); break;
     case 'share': share(); break;
     case 'board': showBoard(p.kind === 'team' ? 'team' : 'solo', p.diff); break;
@@ -732,7 +841,7 @@ function boot() {
       if (sim && solo && sim.phase !== 'over') { paused = true; UI.paused(true); }
       else if (sim && sess && sess.isHost && roomSim().phase !== 'lobby') sess.handover();   /* بغرفة الانتظار صاحبها يبقى صاحبها (يطلع يرسل الرقم ويرجع) */
       saveRun();
-    } else last = now();
+    } else { last = now(); if (cloudOn() && !sim && now() - cloudAt > 60) cloudSync(); }      /* رجعت للعبة: آخذ اللي لعبته بجهازي الثاني */
   });
   addEventListener('pagehide', () => {
     saveRun();
@@ -748,7 +857,8 @@ function boot() {
   }
   const room = (qs.get('room') || '').replace(/\D/g, '');
   if (room.length === 5) onAction('join', { code: room });
+  cloudSoon(800);
 }
-SRD.Main = { get sim() { return sim; }, get sess() { return sess; }, get mate() { return mate; }, get race() { return race; }, prof, onAction };
+SRD.Main = { get sim() { return sim; }, get sess() { return sess; }, get mate() { return mate; }, get race() { return race; }, get cloudState() { return cloudState; }, prof, onAction };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

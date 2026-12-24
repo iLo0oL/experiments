@@ -31,6 +31,8 @@ const T = {
   skins: 'الأشكال', gearSkins: 'أشكال {name}', gearHero: 'بطل مقفول', ptsYou: 'نقاطك', skBase: 'الأصلي', skOn: 'لابسه', skHave: 'عندك',
   gearOpen: 'افتح {name}', gearShort: 'ناقصك {n}', gearHint: 'من الموجة الثانية وفوق، كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.', locked: 'مقفول',
   ovPts: 'نقاط الجولة:', ovPtsAll: 'معك', stPts: 'نقاطك',
+  clOk: 'تقدمك محفوظ، وأجهزتك كلها عليها نفس التقدم', clBusy: 'نزامن تقدمك…', clOffline: 'ما قدرنا نوصل السيرفر. تقدمك باقي على جهازك، وبنحاول بعدين',
+  clGone: 'هالرمز ما عاد موجود. افصل الجهاز واحفظ برمز جديد', clBad: 'الرمز عشر خانات، تأكد منه', clCopied: 'نسخنا الرمز',
   badCode: 'اكتب رقم الغرفة، خمس أرقام', poor: 'ذهبك ما يكفي', copied: 'نسخنا الرقم', copyFail: 'ما قدرنا ننسخ، اكتبه بيدك',
   slotWait: 'ننتظر لاعب…', you: 'أنت', lag: 'الاتصال بطيء شوي', recon: 'النت ضعيف، نحاول نرجّعك…',
   down: 'طاح', gone: 'انقطع', afk: 'غايب', dnCoop: 'خلّ أحد يوقف جنبك يقوّمك', dnRev: 'ربعك يقوّمك، اصبر…', dnSolo: 'لحظة…',
@@ -294,6 +296,8 @@ function profile(p) {
   if ('own' in p) pr.own = p.own || {};
   if ('skin' in p) pr.skin = p.skin || {};
   if ('mate' in p) pr.mate = p.mate || '';
+  if ('cloud' in p) pr.cloud = p.cloud || {};
+  if (E.shCloud && !E.shCloud.hidden) renderCloud();
   if (E.shGear && !E.shGear.hidden) renderGear();
   if (E.shBoard && !E.shBoard.hidden && st.bdKind === 'me') myStats();
   if (doc.activeElement !== E.inName && E.inName.value !== pr.name) E.inName.value = pr.name;
@@ -334,7 +338,7 @@ function screen(name) {
   hid(E.pad, !g); hid(E.hud, !g); hid(E.spBtn, !g);
   if (name !== prev) {
     releaseAll(); closeEmote();
-    for (const id of ['shHow', 'shBoard', 'shConfirm', 'shPause', 'shDiff', 'shGear']) hid(E[id], true);
+    for (const id of ['shHow', 'shBoard', 'shConfirm', 'shPause', 'shDiff', 'shGear', 'shCloud']) hid(E[id], true);
     st.pauseOpen = false;
     const a = doc.activeElement; if (a && a !== doc.body && a.blur) a.blur();
     if (name === 'menu' || name === 'over' || name === 'lobby') { const s = E[SCREENS[name]]; if (s) s.scrollTop = 0; }
@@ -644,7 +648,7 @@ function sheetPause(mode, on) {
   if (on) {
     st.sheetMode = mode; const p = mode === 'pause';
     tx(E.psTitle, p ? 'استراحة' : 'الإعدادات'); hid(E.psNote, !(p && inRoom()));
-    hid(E.bResume, !p); hid(E.bLeave, !p); hid(E.bSetClose, p);
+    hid(E.bResume, !p); hid(E.bLeave, !p); hid(E.bSetClose, p); hid(E.bCloud, p || !SRD.Cloud);
     tx(E.bLeave, inRoom() ? 'اطلع من الغرفة' : 'اطلع من الجولة');
     syncOpts();
   }
@@ -667,6 +671,7 @@ function closeEmote() { if (E.emoteMenu && !E.emoteMenu.hidden) { hid(E.emoteMen
 function sendEmote(i) { closeEmote(); act('emote', { i }); }
 function onEsc() {
   if (!E.shConfirm.hidden) { hid(E.shConfirm, true); sfx('ui_back'); return; }
+  if (!E.shCloud.hidden) { hid(E.shCloud, true); sfx('ui_back'); return; }
   if (!E.shGear.hidden) { hid(E.shGear, true); sfx('ui_back'); return; }
   if (!E.shDiff.hidden) { hid(E.shDiff, true); sfx('ui_back'); return; }
   if (!E.shHow.hidden || !E.shBoard.hidden) { hid(E.shHow, true); hid(E.shBoard, true); sfx('ui_back'); return; }
@@ -1044,10 +1049,29 @@ function poll() {
 }
 
 /* ------------------------------------------------------------------ التوصيل */
-function copyCode() {
-  const code = String(st.lobby.code == null ? '' : st.lobby.code);
+/* ------------------------------------------------------------------ انقل تقدمك (رمز يربط أجهزتك) */
+function renderCloud(opening) {
+  const c = st.prof.cloud || {}, on = !!c.code, busy = c.state === 'busy';
+  hid(E.clOff, on); hid(E.clOn, !on);
+  E.bCloudNew.disabled = E.bCloudLink.disabled = busy;
+  if (on) {
+    E.inCloud.value = '';
+    tx(E.clCode, SRD.Cloud.showCode(c.code));
+    const bad = c.state === 'offline' || c.state === 'rate' || c.state === 'gone';
+    tx(E.clState, c.state === 'ok' ? T.clOk : c.state === 'gone' ? T.clGone : bad ? T.clOffline : T.clBusy);
+    E.clState.className = 'note' + (c.state === 'ok' ? ' good' : bad ? ' bad' : '');
+  } else if (opening && c.old && !E.inCloud.value) E.inCloud.value = SRD.Cloud.showCode(c.old);
+}
+function openCloud() { renderCloud(true); hid(E.shCloud, false); if ((st.prof.cloud || {}).code) act('cloudSync'); }
+function submitCloud() {
+  const code = SRD.Cloud.cleanCode(E.inCloud.value);
+  if (!SRD.Cloud.CODE_RE.test(code)) { sfx('ui_error'); shake(E.fCloud); toast(T.clBad, 'bad'); try { E.inCloud.focus(); } catch (e) { /* */ } return; }
+  sfx('ui_click'); E.inCloud.blur(); act('cloudLink', { code });
+}
+function copyCode() { copyText(String(st.lobby.code == null ? '' : st.lobby.code), T.copied); }
+function copyText(code, done) {
   if (!code) return;
-  const ok = () => toast(T.copied, 'good'), bad = () => toast(T.copyFail, 'bad');
+  const ok = () => toast(done, 'good'), bad = () => toast(T.copyFail, 'bad');
   const old = () => {
     try {
       const ta = mk('textarea'); ta.value = code; ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0'; doc.body.appendChild(ta);
@@ -1092,6 +1116,9 @@ function setup() {
   E.heroInfo.addEventListener('click', e => { if (e.target.closest('.hsk')) { sfx('ui_click'); openGear('skins', heroId(st.prof.hero)); } });
   E.grList.addEventListener('click', e => { const b = e.target.closest('.gcard'); if (b) gearPick(+b.dataset.n | 0); });
   on('bGearBuy', gearBuy); on('bGearClose', () => hid(E.shGear, true));
+  on('bCloud', openCloud); on('bCloudClose', () => hid(E.shCloud, true)); on('bCloudNew', () => act('cloudNew')); on('bCloudOff', () => act('cloudOff'));
+  on('bCloudCopy', () => { sfx('ui_click'); copyText(SRD.Cloud.showCode((st.prof.cloud || {}).code), T.clCopied); });
+  E.fCloud.addEventListener('submit', e => { e.preventDefault(); submitCloud(); });
   /* الاتصال والغرفة والنهاية */
   on('bCancel', () => act('leave')); on('bStart', () => { autoFull(); act('start'); });
   { const en = !!(SRD.L && SRD.L.en); E.bLang.textContent = en ? 'العربية' : 'English'; E.bLang.lang = en ? 'ar' : 'en'; E.bLang.dir = en ? 'rtl' : 'ltr';
@@ -1114,7 +1141,7 @@ function setup() {
   on('bReroll', () => clickPrice(E.bReroll, num(st.shop.rerollPrice, 10), 'reroll', 'reroll'));
   on('bReady', () => act('ready', { on: !st.shop.ready }));
   on('bEvent', () => { const e = st.shop && st.shop.event; if (e && e.ask && !e.done) act('event'); });
-  for (const id of ['shPause', 'shHow', 'shBoard', 'shConfirm', 'shDiff', 'shGear']) E[id].addEventListener('click', e => { if (e.target === E[id]) onEsc(); });
+  for (const id of ['shPause', 'shHow', 'shBoard', 'shConfirm', 'shDiff', 'shGear', 'shCloud']) E[id].addEventListener('click', e => { if (e.target === E[id]) onEsc(); });
   /* صوت الأزرار */
   E.ui.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('button'); if (!b) return;
