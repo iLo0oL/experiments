@@ -13,6 +13,7 @@ function create(o) {
   const host = o.host, slot = 1, hero = D.heroes[o.hero] ? o.hero : 'healer', hd = D.heroes[hero];
   const row = { slot, name: o.name || 'رفيق', hero, sk: 0, conn: true, pid: 'bot', bot: 1 };
   const bot = Sim.create({ seed: 1, mySlot: slot, role: 'guest', aux: true, name: row.name, hero });
+  if (o.state) bot.importMe(o.state);          /* «كمّل جولتك»: الرفيق يرجع بتطويراته */
   const melee = hd.atk.kind === 'arc';
   /* حالة التفكير */
   let fld = null, fldKey = -1, fldAt = -9, side = 1, sideAt = 0, lastX = 0, lastY = 0, stuckT = 0, jukeT = 0, jukeA = 0, wasDown = false, shopDone = false, thinkT = 0;

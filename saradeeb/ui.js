@@ -39,7 +39,7 @@ const T = {
   slotWait: 'ننتظر لاعب…', you: 'أنت', lag: 'الاتصال بطيء شوي', recon: 'النت ضعيف، نحاول نرجّعك…',
   down: 'طاح', gone: 'انقطع', afk: 'غايب', dnCoop: 'خلّ أحد يوقف جنبك يقوّمك', dnRev: 'ربعك يقوّمك، اصبر…', dnSolo: 'لحظة…',
   bdLoad: 'نجيب الأسماء…', bdErr: 'ما قدرنا نجيب القائمة، جرّب بعدين', bdEmpty: 'محد لعب هالأسبوع، كن الأول!',
-  leaveCoop: 'تطلع من الغرفة؟', leaveSolo: 'تطلع من الجولة؟', on: 'شغّال', off: 'طافي', wave: 'الموجة',
+  leaveCoop: 'تطلع من الغرفة؟', leaveSolo: 'تطلع من الجولة؟', cfYes: 'إيه، اطلع', cfNo: 'لا، كمّل', on: 'شغّال', off: 'طافي', wave: 'الموجة',
   ready: 'جاهز', readyOn: 'جاهز ✓', sold: 'اشتريت',
   shopTitle: 'الدكان', free: 'ببلاش', evTake: 'اقبل', evDone: 'تم',
   diff: 'الصعوبة: ', dfBest: 'أحسن رقم: ', over: 'خلصت الجولة', stDiff: 'أعلى موجة · ',
@@ -290,6 +290,7 @@ function profile(p) {
   if ('stats' in p) pr.stats = p.stats;
   if ('diff' in p) pr.diff = diffIx(p.diff);
   if ('rejoin' in p) pr.rejoin = p.rejoin;
+  if ('resume' in p) pr.resume = p.resume;
   if ('daily' in p) pr.daily = p.daily || {};
   if ('book' in p) pr.book = p.book;
   if ('titles' in p) pr.titles = p.titles;
@@ -311,6 +312,12 @@ function profile(p) {
     let c = E.bRejoin.querySelector('.num');
     if (!c) { c = mk('span', 'num'); c.style.fontSize = '22px'; E.bRejoin.appendChild(c); }
     tx(c, rj.code == null ? '' : rj.code);
+  }
+  const rs = rj ? null : pr.resume; hid(E.bSoloBack, !rs); cls(E.qRow, 'two', !!rs);          /* جولة فردية محفوظة (لو فيه غرفة يرجع لها، زر الغرفة أولى) */
+  if (rs) {
+    let c = E.bSoloBack.querySelector('.num');
+    if (!c) { c = mk('span', 'num'); c.style.fontSize = '22px'; E.bSoloBack.appendChild(c); }
+    tx(c, T.wave + ' ' + num(rs.wave));
   }
   cls(E.bSolo, 'new', !(pr.daily && num(pr.daily.tries) > 0));      /* علامة «تحدي اليوم» لين يلعبه */
   syncPickers(); syncOpts();
@@ -675,7 +682,9 @@ function paused(on) {
 function askPause() { if (st.screen !== 'game' || st.pauseOpen) return; paused(true); act('pause'); }
 function askResume() { if (!st.pauseOpen) return; paused(false); act('resume'); }
 const inRoom = () => st.coop && !(st.hud && st.hud.solo);           /* مع الرفيق الآلي فيه «ربع» بس ما فيه غرفة، واللعبة توقف */
-function confirmLeave() { tx(E.cfText, inRoom() ? T.leaveCoop : T.leaveSolo); hid(E.shConfirm, false); }
+function confirmLeave() { st.cfFn = null; tx(E.cfYes, T.cfYes); tx(E.cfNo, T.cfNo); tx(E.cfText, inRoom() ? T.leaveCoop : T.leaveSolo); hid(E.shConfirm, false); }
+/* سؤال عام بنفس نافذة التأكيد */
+function ask(text, yes, no, fn) { st.cfFn = fn; tx(E.cfYes, yes); tx(E.cfNo, no); tx(E.cfText, text); hid(E.shConfirm, false); }
 function closeEmote() { if (E.emoteMenu && !E.emoteMenu.hidden) { hid(E.emoteMenu, true); E.bEmote.setAttribute('aria-expanded', 'false'); E.bEmote.classList.remove('on'); } }
 function sendEmote(i) { closeEmote(); act('emote', { i }); }
 function onEsc() {
@@ -1111,7 +1120,7 @@ function setup() {
   drawTips();
 
   /* القائمة */
-  on('bQuick', play('quick')); on('bHost', play('host')); on('bSolo', () => { commitName(); openDiff('solo'); }); on('bRejoin', play('rejoin'));
+  on('bQuick', play('quick')); on('bHost', play('host')); on('bSolo', () => { commitName(); openDiff('solo'); }); on('bRejoin', play('rejoin')); on('bSoloBack', play('soloBack'));
   E.fJoin.addEventListener('submit', e => { e.preventDefault(); submitJoin(); });
   E.inCode.addEventListener('input', () => { const v = digits(E.inCode.value); if (v !== E.inCode.value) E.inCode.value = v; });
   E.inName.addEventListener('change', commitName); E.inName.addEventListener('blur', commitName);
@@ -1138,7 +1147,7 @@ function setup() {
   on('bAgain', () => { autoFull(); act('again'); }); on('bMenu', () => act('leave')); on('bShareRes', shareResult);
   /* داخل اللعبة */
   on('bPause', askPause); on('bResume', askResume); on('bLeave', confirmLeave);
-  on('cfYes', () => { hid(E.shConfirm, true); sheetPause('pause', false); act('leave'); });
+  on('cfYes', () => { const f = st.cfFn; st.cfFn = null; hid(E.shConfirm, true); if (f) { f(); return; } sheetPause('pause', false); act('leave'); });
   on('cfNo', () => hid(E.shConfirm, true));
   on('bEmote', () => { const open = E.emoteMenu.hidden; hid(E.emoteMenu, !open); E.bEmote.setAttribute('aria-expanded', open ? 'true' : 'false'); E.bEmote.classList.toggle('on', open); });
   E.emoteMenu.addEventListener('click', e => { const b = e.target.closest('button'); if (b) sendEmote(+b.dataset.i); });
@@ -1199,7 +1208,7 @@ const safe = fn => function () { setup(); if (ready) return fn.apply(null, argum
 
 SRD.UI = {
   init, profile: safe(profile), screen: safe(screen), connecting: safe(connecting), lobby: safe(lobby), hud: safe(hud), shop: safe(shop),
-  banner: safe(banner), toast: safe(toast), paused: safe(paused), over: safe(over), board: safe(board), iosTip: safe(iosTip),
+  banner: safe(banner), toast: safe(toast), paused: safe(paused), over: safe(over), board: safe(board), iosTip: safe(iosTip), ask: safe(ask),
   get input() { return poll(); }
 };
 if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', setup); else setup();

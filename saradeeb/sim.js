@@ -70,7 +70,7 @@ const G = { mons: new Map(), drops: new Map(), hq: [], evq: [], hdr: null, needF
 let seenGold = -1, goldFrac = 0;
 const seenTypes = new Set();
 let hostile = [], hz = [], sweeps = [];
-let pendingImport = null, rosterInit = false;
+let pendingImport = null, rosterInit = false, noEvent = false;
 
 function newMy() {
   return { ups: {}, bought: 0, potions: 0, rerolls: 0, atkCd: 0, invT: 0, dash: null, tgt: 0, tgtT: 0, idleT: 0,
@@ -983,7 +983,7 @@ function openShop(priv) {
   my.priv = priv ? sim.lt + R.joinProtect : 0;
   if (priv) h.protect = R.joinProtect;
   sh.event = null; sh.free = false;
-  if (!priv) rollEvent();
+  if (!priv && !noEvent) rollEvent();
 }
 /* حدث الدكان: نوعه ثابت من (الخريطة، الموجة) فكل الربع يشوفون نفس الحدث، وكل واحد يقرر لنفسه */
 function rollEvent() {
@@ -1478,6 +1478,47 @@ sim.exportMe = () => {
     pact: my.pactHp, rage: my.rageWave };
 };
 sim.importMe = o => { if (o && typeof o === 'object') pendingImport = o; };
+/* ---- «كمّل جولتك» (لحالك أو مع الرفيق الآلي): نقطة حفظ عند أول الموجة وبالدكان، والرجوع منها.
+   at:'wave' = نبدأ الموجة wave من أولها. at:'shop' = الموجة wave خلصت ونفتح دكانها (بنفس كروته لو كان مفتوح). */
+sim.exportRun = () => {
+  const ph = sim.phase;
+  if (sim.role === 'guest' || sim.daily || sim.race || ph === 'lobby' || ph === 'over') return null;
+  const me = sim.exportMe(); me.time = Math.round(my.time); me.soul = my.soul; me.soulWave = my.soulWave;
+  const o = { seed: sim.seed, depth: sim.depth, run: sim.run, diff: sim.diff, at: ph === 'clear' || ph === 'shop' ? 'shop' : 'wave', wave: sim.wave + (ph === 'descend' ? 1 : 0), me, pots: [] };
+  for (const m of sim.monsters) if (m.type === 'pot' && !m.dead) o.pots.push([Math.round(m.x), Math.round(m.y)]);
+  const sh = sim.shop;
+  if (ph === 'shop' && sh.open) o.shop = { cards: sh.cards.map(c => ({ id: c.id, rarity: c.rarity, price: c.price, sold: !!c.sold })), rr: my.rerolls, free: !!sh.free,
+    ev: sh.event ? { kind: sh.event.kind, done: !!sh.event.done, g: sh.event.g | 0, hp: sh.event.hp | 0 } : null };
+  return o;
+};
+sim.resume = o => {
+  if (sim.role === 'guest' || sim.phase !== 'lobby' || sim.daily || sim.race || !o || typeof o !== 'object' || !o.me || typeof o.me !== 'object') return false;
+  const wave = o.wave | 0, depth = o.depth | 0;
+  if (!(wave >= 1 && wave < 100000 && depth >= 1 && depth < 100000) || !isFinite(o.seed)) return false;
+  for (const m of sim.monsters) m.dead = true;
+  sim.monsters.length = 0; sim.drops.length = 0; sim.boss = null;
+  setMap(o.seed >>> 0, depth);
+  if (Array.isArray(o.pots)) for (const p of o.pots.slice(0, 80)) if (Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])) addMonster('pot', +p[0], +p[1]);
+  sim.run = Math.max(1, o.run | 0); sim.teamGold = 0; seenGold = 0;
+  resetRun(); place(sim.me); floorStart();
+  applyImport(o.me);
+  if (o.me.time > 0) my.time = Math.min(1e7, +o.me.time);
+  if (isFinite(o.me.soul)) my.soul = Math.max(0, Math.min(my.soul, o.me.soul | 0));          /* شحنة الطابق اللي انصرفت ما ترجع */
+  if (isFinite(o.me.soulWave)) my.soulWave = o.me.soulWave | 0;
+  fullDue = true;
+  if (o.at !== 'shop') { sim.wave = wave - 1; startIntro(); return true; }
+  sim.wave = wave; sim.n = countPlayers(); sim.q = 0; sim.left = 0; H.queue = []; H.overT = 0;
+  const s = o.shop && typeof o.shop === 'object' && Array.isArray(o.shop.cards) ? o.shop : null;
+  noEvent = !!s; enter('shop', 0); noEvent = false;          /* الدكان كان مفتوح: نرجّع حدثه وكروته مثل ما هي، ما نسحب من جديد */
+  if (s) {
+    const sh = sim.shop, cards = [];
+    for (const c of s.cards.slice(0, 3)) { const u = c && D.upgrades[c.id]; if (u && u.val[c.rarity] !== undefined && u.base[c.rarity] !== undefined) cards.push({ id: c.id, rarity: c.rarity, price: Math.max(0, c.price | 0), sold: !!c.sold }); }
+    sh.cards = cards; my.rerolls = Math.max(0, s.rr | 0); sh.rerollPrice = R.reroll + R.rerollStep * my.rerolls;
+    const e = s.ev; sh.event = e && D.events[e.kind] ? { kind: e.kind, done: !!e.done, g: Math.max(0, e.g | 0), hp: Math.max(0, e.hp | 0) } : null;
+    sh.free = !!s.free && !!sh.event && sh.event.kind === 'chest';
+  }
+  return true;
+};
 sim.upgrades = () => Object.assign({}, my.ups);
 sim._dbg = { H, G, my: () => my, hostile, hz, give: g => { sim.me.gold += g; }, kill, addMonster, strike, recalc, buildWave, setMap };
 

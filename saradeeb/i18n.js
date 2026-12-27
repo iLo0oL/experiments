@@ -477,7 +477,12 @@ const EN = {
   "اختر «إضافة إلى الشاشة الرئيسية»": "Choose \"Add to Home Screen\"",
   "افتح اللعبة من أيقونتها الجديدة": "Open the game from its new icon",
   "الأيقونة الجديدة تبدأ بدون تقدمك. انقله لها أول برمز من «انقل تقدمك».": "The new icon starts without your progress. Move it there first with a code from \"Move your progress\".",
-  "كيف؟": "How?"
+  "كيف؟": "How?",
+  "كمّل جولتك": "Continue your run",
+  "جولتك مفتوحة بصفحة ثانية": "Your run is open in another tab",
+  "ابدأ جديدة": "Start new",
+  "لا، رجّعني": "No, go back",
+  "عندك جولة محفوظة واقفة على الموجة {n}. لو بدأت جديدة تروح المحفوظة.": "You have a saved run at wave {n}. Starting a new one discards it."
 };
 const AR = /[\u0600-\u06FF]/, RUN = /[\u0600-\u06FF]+(?:[ \u00A0][\u0600-\u06FF]+)*/g, KEY = 'saradeeb.lang';
 let lang = 'ar';

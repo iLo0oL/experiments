@@ -125,7 +125,11 @@ html[lang=en] .logo{font-size:min(19vw,15vh,104px)}
 .join .btn{flex:1;padding-inline:8px}
 .best{text-align:center;font:700 22px/1 var(--px);color:var(--x)}
 .best b{color:var(--y);font-weight:800}
-#bRejoin{flex-direction:column;gap:0;font-size:28px;line-height:1}
+#bRejoin,#bSoloBack{flex-direction:column;gap:0;font-size:28px;line-height:1}
+/* «كمّل جولتك» جنب «العب الحين» بنفس السطر، عشان القائمة ما تطول على الجوال */
+.qrow{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.menu .qrow.two .btn,.menu .qrow.two #bSoloBack{font-size:23px;padding-inline:4px;min-width:0}
+.menu .qrow.two #bSoloBack .num{font-size:17px!important;line-height:1}
 @media (min-width:700px),(orientation:landscape) and (max-height:520px){
   .screen>.menu,.screen>.lobby,.screen>.over{max-width:880px}
   .menu{grid-template-columns:1fr 1fr;gap:28px;align-items:center}
@@ -208,6 +212,7 @@ html[lang=en] .logo{font-size:min(19vw,15vh,104px)}
 }
 @media (orientation:portrait) and (max-height:600px){
   .hb{display:none}
+  .menu .best{display:none}          /* «أحسن رقم لك» موجود بإحصائياتك، وهنا كان ينزّل آخر صف أزرار تحت الشاشة */
   .logo{font-size:min(22vw,8vh)}html[lang=en] .logo{font-size:min(19vw,8vh)}
   .field{min-height:44px}.field input{height:38px}
   .code{font-size:60px}.codebox{padding:7px 10px 9px;gap:4px}
@@ -730,7 +735,10 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
         </div>
         <div class="mB">
           <button class="btn green big" id="bRejoin" type="button" hidden><span>ارجع للغرفة</span></button>
-          <button class="btn gold big" id="bQuick" type="button">العب الحين</button>
+          <div class="qrow" id="qRow">
+            <button class="btn green big" id="bSoloBack" type="button" hidden><span>كمّل جولتك</span></button>
+            <button class="btn gold big" id="bQuick" type="button">العب الحين</button>
+          </div>
           <div class="row2">
             <button class="btn" id="bHost" type="button">غرفة مع أصحابك</button>
             <button class="btn" id="bSolo" type="button">العب لحالك</button>
