@@ -23,6 +23,7 @@ const HERO_FB = {
 };
 const EMOTE_FB = ['تعال!', 'شكراً', 'يلا', 'انتبه'];
 const RARITY = { common: 'عادي', rare: 'نادر', epic: 'أسطوري' };
+const SHEETS = ['shHow', 'shBoard', 'shConfirm', 'shPause', 'shDiff', 'shGear', 'shCloud', 'shIos'];
 const OPTS = [['sfx', 'الأصوات'], ['shake', 'اهتزاز الشاشة'], ['vibe', 'اهتزاز الجوال'], ['autoAim', 'تصويب تلقائي'], ['autoFire', 'ضرب تلقائي'], ['stickFix', 'دائرة التحريك بالزاوية'], ['full', 'ملء الشاشة']];
 const T = {
   lbWait: 'استنى صاحب الغرفة يبدأ', raceBusy: 'فيه سباق شغّال، استنى يخلص', rcWin: 'فزت بالسباق!', rcTie: 'تعادل!', noName: 'لاعب', rcPlace: 'مركزك بالسباق: ', rcMine: 'خلصت جولتك', rcHd: 'السباق',
@@ -31,6 +32,7 @@ const T = {
   skins: 'الأشكال', gearSkins: 'أشكال {name}', gearHero: 'بطل مقفول', ptsYou: 'نقاطك', skBase: 'الأصلي', skOn: 'لابسه', skHave: 'عندك',
   gearOpen: 'افتح {name}', gearShort: 'ناقصك {n}', gearHint: 'من الموجة الثانية وفوق، كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.', locked: 'مقفول',
   ovPts: 'نقاط الجولة:', ovPtsAll: 'معك', stPts: 'نقاطك',
+  full: 'ملء الشاشة', how: 'كيف؟',
   clOk: 'تقدمك محفوظ، وأجهزتك كلها عليها نفس التقدم', clBusy: 'نزامن تقدمك…', clOffline: 'ما قدرنا نوصل السيرفر. تقدمك باقي على جهازك، وبنحاول بعدين',
   clGone: 'هالرمز ما عاد موجود. افصل الجهاز واحفظ برمز جديد', clBad: 'الرمز عشر خانات، تأكد منه', clCopied: 'نسخنا الرمز',
   badCode: 'اكتب رقم الغرفة، خمس أرقام', poor: 'ذهبك ما يكفي', copied: 'نسخنا الرقم', copyFail: 'ما قدرنا ننسخ، اكتبه بيدك',
@@ -338,7 +340,7 @@ function screen(name) {
   hid(E.pad, !g); hid(E.hud, !g); hid(E.spBtn, !g);
   if (name !== prev) {
     releaseAll(); closeEmote();
-    for (const id of ['shHow', 'shBoard', 'shConfirm', 'shPause', 'shDiff', 'shGear', 'shCloud']) hid(E[id], true);
+    for (const id of SHEETS) hid(E[id], true);
     st.pauseOpen = false;
     const a = doc.activeElement; if (a && a !== doc.body && a.blur) a.blur();
     if (name === 'menu' || name === 'over' || name === 'lobby') { const s = E[SCREENS[name]]; if (s) s.scrollTop = 0; }
@@ -619,6 +621,11 @@ const touchy = () => { try { return navigator.maxTouchPoints > 0 || matchMedia('
 const fsEl = () => doc.fullscreenElement || doc.webkitFullscreenElement || null;
 const fsOk = () => { const r = doc.documentElement; return !!(r.requestFullscreen || r.webkitRequestFullscreen) && doc.fullscreenEnabled !== false; };
 const OPT_OK = { vibe: () => typeof navigator.vibrate === 'function' && touchy(), stickFix: touchy, full: fsOk };
+/* سفاري الآيفون ما يسمح بملء الشاشة للمواقع: نشرح للاعب كيف يضيف اللعبة للشاشة الرئيسية (وهناك تفتح بدون شريط المتصفح) */
+const iosWeb = () => { try { const n = navigator; return (/iPhone|iPod|iPad/.test(n.userAgent) || (n.platform === 'MacIntel' && n.maxTouchPoints > 1)) && !fsOk() && n.standalone !== true && !matchMedia('(display-mode: standalone)').matches && !matchMedia('(display-mode: fullscreen)').matches; } catch (e) { return false; } };
+function openIos() { hid(E.shIos, false); act('tip', { k: 'ios' }); }
+/* مرة وحدة، ولما اللاعب على القائمة وما فيه شي ثاني مفتوح */
+function iosTip() { if (!iosWeb() || st.screen !== 'menu') return false; for (const id of SHEETS) if (!E[id].hidden) return false; openIos(); return true; }
 /* لازم تنادى من داخل ضغطة المستخدم نفسها، المتصفح يرفضها غير كذا */
 function setFull(on) {
   try {
@@ -632,6 +639,7 @@ function autoFull() { if (st.prof.opts && st.prof.opts.full && fsOk()) setFull(t
 function syncOpts() {
   const o = st.prof.opts || {};
   for (const b of E.optList.children) {
+    if (!b.dataset.k) continue;
     const on = !!o[b.dataset.k];
     b.setAttribute('aria-checked', on ? 'true' : 'false'); tx(b.lastChild, on ? T.on : T.off);
   }
@@ -643,6 +651,7 @@ function buildOpts() {
     const b = mk('button', 'opt'); b.type = 'button'; b.dataset.k = k; b.setAttribute('role', 'switch');
     b.appendChild(mk('span', '', label)); b.appendChild(mk('b', '', T.off)); E.optList.appendChild(b);
   }
+  if (iosWeb()) { const b = mk('button', 'opt go'); b.type = 'button'; b.dataset.go = 'ios'; b.appendChild(mk('span', '', T.full)); b.appendChild(mk('b', '', T.how)); E.optList.appendChild(b); }
 }
 function sheetPause(mode, on) {
   if (on) {
@@ -671,6 +680,7 @@ function closeEmote() { if (E.emoteMenu && !E.emoteMenu.hidden) { hid(E.emoteMen
 function sendEmote(i) { closeEmote(); act('emote', { i }); }
 function onEsc() {
   if (!E.shConfirm.hidden) { hid(E.shConfirm, true); sfx('ui_back'); return; }
+  if (!E.shIos.hidden) { hid(E.shIos, true); sfx('ui_back'); return; }
   if (!E.shCloud.hidden) { hid(E.shCloud, true); sfx('ui_back'); return; }
   if (!E.shGear.hidden) { hid(E.shGear, true); sfx('ui_back'); return; }
   if (!E.shDiff.hidden) { hid(E.shDiff, true); sfx('ui_back'); return; }
@@ -1116,6 +1126,7 @@ function setup() {
   E.heroInfo.addEventListener('click', e => { if (e.target.closest('.hsk')) { sfx('ui_click'); openGear('skins', heroId(st.prof.hero)); } });
   E.grList.addEventListener('click', e => { const b = e.target.closest('.gcard'); if (b) gearPick(+b.dataset.n | 0); });
   on('bGearBuy', gearBuy); on('bGearClose', () => hid(E.shGear, true));
+  on('bIosClose', () => hid(E.shIos, true)); on('bIosCloud', () => { hid(E.shIos, true); openCloud(); });
   on('bCloud', openCloud); on('bCloudClose', () => hid(E.shCloud, true)); on('bCloudNew', () => act('cloudNew')); on('bCloudOff', () => act('cloudOff'));
   on('bCloudCopy', () => { sfx('ui_click'); copyText(SRD.Cloud.showCode((st.prof.cloud || {}).code), T.clCopied); });
   E.fCloud.addEventListener('submit', e => { e.preventDefault(); submitCloud(); });
@@ -1133,6 +1144,7 @@ function setup() {
   E.emoteMenu.addEventListener('click', e => { const b = e.target.closest('button'); if (b) sendEmote(+b.dataset.i); });
   E.optList.addEventListener('click', e => {
     const b = e.target.closest('.opt'); if (!b) return;
+    if (b.dataset.go === 'ios') { openIos(); return; }
     const k = b.dataset.k, o = st.prof.opts || (st.prof.opts = {}), v = !o[k];
     o[k] = v; syncOpts(); if (k === 'full') setFull(v); if (k === 'stickFix') syncHome(true); act('opt', { k, v });
   });
@@ -1141,7 +1153,7 @@ function setup() {
   on('bReroll', () => clickPrice(E.bReroll, num(st.shop.rerollPrice, 10), 'reroll', 'reroll'));
   on('bReady', () => act('ready', { on: !st.shop.ready }));
   on('bEvent', () => { const e = st.shop && st.shop.event; if (e && e.ask && !e.done) act('event'); });
-  for (const id of ['shPause', 'shHow', 'shBoard', 'shConfirm', 'shDiff', 'shGear', 'shCloud']) E[id].addEventListener('click', e => { if (e.target === E[id]) onEsc(); });
+  for (const id of SHEETS) E[id].addEventListener('click', e => { if (e.target === E[id]) onEsc(); });
   /* صوت الأزرار */
   E.ui.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('button'); if (!b) return;
@@ -1187,7 +1199,7 @@ const safe = fn => function () { setup(); if (ready) return fn.apply(null, argum
 
 SRD.UI = {
   init, profile: safe(profile), screen: safe(screen), connecting: safe(connecting), lobby: safe(lobby), hud: safe(hud), shop: safe(shop),
-  banner: safe(banner), toast: safe(toast), paused: safe(paused), over: safe(over), board: safe(board),
+  banner: safe(banner), toast: safe(toast), paused: safe(paused), over: safe(over), board: safe(board), iosTip: safe(iosTip),
   get input() { return poll(); }
 };
 if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', setup); else setup();

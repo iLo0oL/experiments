@@ -582,6 +582,17 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .rows li.bk .ic{image-rendering:pixelated}
 #bdState{text-align:center;font-size:15px;font-weight:700;color:var(--l);padding:18px 4px}
 #cfText{text-align:center;font:700 26px/1.2 var(--px);padding:4px 0 6px}
+/* ملء الشاشة على الآيفون */
+.iosl{display:grid;gap:6px;list-style:none}
+.iosl li{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--k);border:2px solid var(--d);font:700 15px/1.3 var(--tx)}
+.iosl b{flex:none;width:26px;text-align:center;font:800 24px/1 var(--px);color:var(--gold);padding-bottom:3px}
+.iosl span{flex:1}.iosl svg{flex:none;color:var(--y)}
+.opt.go b{background:var(--gold);color:var(--k)}
+@media (orientation:landscape) and (max-height:520px){
+  #shIos>.panel{max-width:640px;grid-template-columns:1fr 1fr;column-gap:12px;align-items:center}
+  #shIos .ttl{grid-column:1/-1}.io-why{display:none}
+  .iosl{grid-row:2/4;gap:4px}.iosl li{padding:4px 8px;font-size:14px}
+}
 /* انقل تقدمك */
 .clb{display:grid;gap:10px}
 .clh{text-align:center;font:700 13px/1.4 var(--tx);color:var(--g)}
@@ -904,6 +915,24 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
           </div>
         </div>
         <button class="btn" id="bCloudClose" type="button" data-snd="back">رجوع</button>
+      </div>
+    </div>
+
+    <!-- ملء الشاشة على الآيفون -->
+    <div class="sheet" id="shIos" hidden>
+      <div class="panel" role="dialog" aria-labelledby="ioTitle">
+        <h2 class="ttl" id="ioTitle">ملء الشاشة على الآيفون</h2>
+        <p class="note io-why">سفاري ما يسمح للمواقع بملء الشاشة. أضف اللعبة للشاشة الرئيسية وتفتح بدون شريط المتصفح:</p>
+        <ol class="iosl">
+          <li><b>1</b><span>اضغط زر المشاركة بالمتصفح</span><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M8 1v9M5 4l3-3 3 3M4 7H3v8h10V7h-1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></svg></li>
+          <li><b>2</b><span>اختر «إضافة إلى الشاشة الرئيسية»</span></li>
+          <li><b>3</b><span>افتح اللعبة من أيقونتها الجديدة</span></li>
+        </ol>
+        <p class="clh io-note">الأيقونة الجديدة تبدأ بدون تقدمك. انقله لها أول برمز من «انقل تقدمك».</p>
+        <div class="row2">
+          <button class="btn" id="bIosCloud" type="button">انقل تقدمك</button>
+          <button class="btn gold" id="bIosClose" type="button" data-snd="back">فهمت</button>
+        </div>
       </div>
     </div>
 

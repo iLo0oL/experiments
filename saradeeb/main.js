@@ -106,6 +106,12 @@ function destroySim() { sim = null; solo = false; mate = null; race = null; race
 function toMenu(toastText, kind) {
   destroySim(); UI.screen('menu'); pushProfile();
   if (toastText) UI.toast(toastText, kind || 'bad');
+  else iosTipSoon();
+}
+/* لاعب آيفون من سفاري: نشرح له مرة وحدة كيف يلعب بملء الشاشة. بعد أول جولة له، مو أول ما يفتح */
+function iosTipSoon() {
+  if ((prof.tips && prof.tips.ios) || prof.stats.runs < 1 || !UI.iosTip) return;
+  setTimeout(() => { if (!sim && !(prof.tips && prof.tips.ios)) UI.iosTip(); }, 900);      /* الواجهة نفسها تتأكد إنه على القائمة وما فيه نافذة مفتوحة */
 }
 function newSim(o) {
   sim = Sim.create(Object.assign({ seed: (Math.random() * 4294967295) >>> 0, name: prof.name, hero: prof.hero }, o));
@@ -644,6 +650,7 @@ function onAction(a, p) {
       prof.title = prof.title === p.id ? '' : p.id; save(); pushProfile();
       if (sess) sess.setMe({ tt: D.titleNo(prof.title) });
       break;
+    case 'tip': if (p.k) { prof.tips = Object.assign({}, prof.tips, { [String(p.k).slice(0, 12)]: 1 }); save(); } break;
     case 'cloudNew': if (!cloudOn()) cloudNew(); break;
     case 'cloudLink': cloudLink(p.code); break;
     case 'cloudOff': cloudOff(); break;
@@ -856,7 +863,7 @@ function boot() {
     addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   }
   const room = (qs.get('room') || '').replace(/\D/g, '');
-  if (room.length === 5) onAction('join', { code: room });
+  if (room.length === 5) onAction('join', { code: room }); else iosTipSoon();
   cloudSoon(800);
 }
 SRD.Main = { get sim() { return sim; }, get sess() { return sess; }, get mate() { return mate; }, get race() { return race; }, get cloudState() { return cloudState; }, prof, onAction };
