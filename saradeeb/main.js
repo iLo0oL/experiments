@@ -62,6 +62,56 @@ const skinOpen = (id, n) => n === 0 || !!(skinOf(id, n) && prof.own['s:' + id + 
 const mySkin = () => { const n = prof.skin[prof.hero] | 0; return n > 0 && skinOpen(prof.hero, n) ? n : 0; };
 const meRow = () => ({ slot: 0, name: prof.name, hero: prof.hero, sk: mySkin(), conn: true });
 let triedCode = '';
+/* ------------------------------------------------------------------ «كمّل جولتك» (لحالك)
+   نقطة حفظ بمفتاح لحالها (مو بملف اللاعب، وما تنتقل بين الأجهزة): عند أول كل موجة، وبالدكان مع كل شراء.
+   اللي يقفل اللعبة بنص موجة يرجع من أول نفس الموجة بتطويراته وذهبه، وبالصحة اللي طلع فيها لو كانت أقل (القفل والفتح ما يعبّي صحة).
+   تنمسح لما الجولة تنتهي أو يطلع منها اللاعب من زر الاستراحة. تحدي اليوم والسباق والغرف ما لهم نقطة حفظ. */
+const SOLO_KEY = 'saradeeb.solo.v1';
+let soloOwn = false, soloFreeFn = null, soloTok = 0, soloKeep = false, soloAt = 0, soloSig = '', soloCk = null;
+function soloLoad() {
+  try {
+    const c = JSON.parse(localStorage.getItem(SOLO_KEY) || 'null');
+    if (!c || c.v !== D.VER || !(Date.now() - c.t < 7 * 864e5) || !c.run || !(c.run.wave >= 1) || !heroOpen(c.hero)) return null;
+    return c;
+  } catch (e) { return null; }
+}
+function soloInfo() { const c = soloLoad(); return c ? { wave: c.run.wave | 0, hero: c.hero } : null; }
+function soloDrop() { soloCk = null; soloSig = ''; try { localStorage.removeItem(SOLO_KEY); } catch (e) { /* بدون تخزين */ } }
+function soloWrite() {
+  const t = soloCk.t; soloCk.t = 0; const s = JSON.stringify(soloCk); soloCk.t = t;
+  if (s === soloSig) return;
+  soloSig = s;
+  try { localStorage.setItem(SOLO_KEY, JSON.stringify(soloCk)); } catch (e) { /* خاص/ممتلي */ }
+}
+function soloMark(full) {
+  if (!sim || !solo || !soloOwn || race) return;
+  const r = sim.exportRun();
+  if (!r) return;
+  const ph = sim.phase;
+  if (full || ph === 'clear' || ph === 'shop' || ph === 'descend')
+    soloCk = { v: D.VER, t: Date.now(), hero: sim.me.hero, mate: mate ? { hero: mate.row.hero, me: mate.sim.exportMe() } : null, run: r };
+  else if (soloCk && soloCk.run.at === 'wave' && soloCk.run.wave === r.wave) {
+    const m = soloCk.run.me;
+    m.hpFrac = Math.min(m.hpFrac, Math.max(0.01, r.me.hpFrac)); m.soul = Math.min(m.soul, r.me.soul);
+  } else return;
+  soloWrite();
+}
+/* قفل بين صفحات نفس المتصفح: الجولة الشغّالة بصفحة ما تنفتح «كمّل» بصفحة ثانية (وإلا تنحسب مرتين) */
+function soloHold(wait, then) {
+  const tok = ++soloTok;
+  if (!navigator.locks) { soloOwn = true; then(true); return; }
+  navigator.locks.request('saradeeb.solo', wait ? {} : { ifAvailable: true }, lock => {
+    if (!lock) { if (tok === soloTok) then(false); return undefined; }
+    if (tok !== soloTok) return undefined;
+    soloOwn = true; then(true);
+    return new Promise(res => { soloFreeFn = res; });
+  }).catch(() => {});
+}
+function soloFree() {
+  if (soloKeep) return;
+  soloTok++; soloOwn = false; soloCk = null; soloSig = '';
+  if (soloFreeFn) { soloFreeFn(); soloFreeFn = null; }
+}
 function rejoinInfo() { const r = prof.run; return r && r.code && !r.gone && Date.now() - r.at < 180000 ? { code: r.code } : null; }
 /* ------------------------------------------------------------------ تحدي اليوم
    كل يوم سرداب واحد لكل اللاعبين (البذرة من التاريخ). اليوم يتبدل منتصف الليل بتوقيت الرياض. */
@@ -76,7 +126,7 @@ function titleVal(t) { let v = 0; try { v = Math.floor(+t.get(prof)) || 0; } cat
 const titleRows = () => D.titles.map(t => ({ id: t.id, name: t.name, desc: t.desc, need: t.need, have: Math.min(t.need, titleVal(t)), open: !!prof.titles[t.id] }));
 function pushProfile() {
   UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, stats: prof.stats, diff: prof.diff, rejoin: sim ? null : rejoinInfo(),
-    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo(), pts: prof.pts, own: prof.own, skin: prof.skin, mate: prof.mate, cloud: cloudInfo() });
+    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo(), pts: prof.pts, own: prof.own, skin: prof.skin, mate: prof.mate, cloud: cloudInfo(), resume: sim ? null : soloInfo() });
 }
 /* نفحص الإنجازات ونفتح الألقاب الجديدة. وقت اللعب التنبيه قصير عشان ما يغطي الشاشة */
 let bookDirty = false;
@@ -102,7 +152,7 @@ let sim = null, sess = null, solo = false, mate = null, paused = false, visit = 
 let acc = 0, last = now(), prevPhase = '', prevShop = false, prevWave = 0, shopSig = '', overShown = false, afkWarned = false;
 let lastAd = '', firstRun = false, hostToastAt = 0;
 
-function destroySim() { sim = null; solo = false; mate = null; race = null; raceOn = {}; paused = false; visit = -1; prevPhase = ''; prevShop = false; overShown = false; UI.paused(false); UI.shop({ open: false }); }
+function destroySim() { soloFree(); sim = null; solo = false; mate = null; race = null; raceOn = {}; paused = false; visit = -1; prevPhase = ''; prevShop = false; overShown = false; UI.paused(false); UI.shop({ open: false }); }
 function toMenu(toastText, kind) {
   destroySim(); UI.screen('menu'); pushProfile();
   if (toastText) UI.toast(toastText, kind || 'bad');
@@ -122,15 +172,20 @@ function newSim(o) {
 }
 /* لحالك، أو مع رفيق آلي (mateHero): وقتها محاكاتك تصير «صاحب غرفة» والرفيق ضيف على نفس الجهاز */
 function soloRoster() { if (mate) mate.roster(meRow()); else sim.setRoster([meRow()]); }
-function startSolo(toastText, diff, mateHero) {
+function startSolo(toastText, diff, mateHero, ck) {
   if (sess) sess.leave(true);
+  const keepOld = !ck && !!toastText && !!soloLoad();          /* دخل «لحالك» لأن النت طاح وعنده جولة محفوظة: المحفوظة تبقى، وهذي ما تكتب فوقها */
   destroySim();
   solo = true;
   const mh = Mate && mateHero && heroOpen(mateHero) ? mateHero : '';
-  newSim({ mySlot: 0, role: mh ? 'host' : 'solo', diff: diff | 0 });
-  if (mh) mate = Mate.create({ host: sim, hero: mh, name: say('mateName'), me: meRow() });
+  const so = { mySlot: 0, role: mh ? 'host' : 'solo', diff: diff | 0 };
+  if (ck) so.seed = ck.run.seed >>> 0;
+  newSim(so);
+  if (mh) mate = Mate.create({ host: sim, hero: mh, name: say('mateName'), me: meRow(), state: ck && ck.mate && ck.mate.hero === mh ? ck.mate.me : null });
   soloRoster();
-  sim.requestStart();
+  if (!(ck && sim.resume(ck.run))) sim.requestStart();
+  if (ck) { soloCk = ck; soloSig = ''; }
+  else if (!keepOld) soloHold(true, ok => { if (ok && sim && solo && sim.phase === 'intro') soloMark(true); });
   UI.screen('game');
   if (toastText) UI.toast(toastText, 'info');
 }
@@ -376,6 +431,7 @@ function leaveRoom() {
   clearTimeout(quickTimer);
   raceQuit();
   if (sim && sim.phase !== 'over' && sim.phase !== 'lobby') endRunStats();
+  if (sim && solo && soloOwn && !sim.daily) soloDrop();          /* طلع من الجولة بنفسه: انتهت، ما لها «كمّل» */
   if (sim) { delete prof.run; save(); }       /* إلغاء من شاشة الاتصال ما يمسح الجولة المحفوظة */
   if (sess) sess.leave(true);
   toMenu();
@@ -385,7 +441,7 @@ function leaveRoom() {
    الملف المحفوظ واحد للصفحتين: لما صفحة تحفظ، الثانية تاخذ نسختها، عشان حفظها بعدين ما يمسح جولة أو نقاط.
    ولو دخلت الصفحة الجديدة غرفة مفتوحة بالقديمة: القديمة تطلع (وإلا اللاعب ياخذ خانتين)، والجولة الجماعية تكمل بالجديدة.
    لو القديمة هي صاحبة الغرفة تبقى (طلوعها يهز الغرفة)، والجديدة ترجع للقائمة مع تنبيه. */
-addEventListener('storage', e => { if (e.key === KEY && e.newValue) adoptStored(); });
+addEventListener('storage', e => { if (e.key === KEY && e.newValue) adoptStored(); else if (e.key === SOLO_KEY && !sim) pushProfile(); });
 function adoptStored() {
   const p = loadProfile();
   if (p.pid !== prof.pid) return;
@@ -600,7 +656,24 @@ function onAction(a, p) {
     case 'host': if (!sim) { quickMode = false; ensureSession().host({ pub: false }); } break;
     case 'join': if (!sim) { quickMode = false; triedCode = String(p.code); ensureSession().join(p.code); } break;
     case 'rejoin': { const r = rejoinInfo(); if (r && !sim) { quickMode = false; triedCode = String(r.code); ensureSession().join(r.code); } break; }
-    case 'solo': if (!sim) { prof.diff = Math.max(0, Math.min(D.diffs.length - 1, (p && p.diff) | 0)); save(); startSolo('', prof.diff, prof.mate); } break;
+    case 'solo': if (!sim) {
+      const sv = soloInfo();
+      if (sv && !p.sure) { UI.ask(say('soloNew', { n: sv.wave }), say('soloNewYes'), say('soloNewNo'), () => onAction('solo', { diff: p.diff, sure: 1 })); break; }
+      if (sv) soloDrop();
+      prof.diff = Math.max(0, Math.min(D.diffs.length - 1, (p && p.diff) | 0)); save(); startSolo('', prof.diff, prof.mate);
+    } break;
+    case 'soloBack': {
+      if (sim || !soloLoad()) { pushProfile(); break; }
+      soloHold(false, ok => {
+        const c = ok && !sim ? soloLoad() : null;
+        if (!c) { soloFree(); pushProfile(); if (!ok) UI.toast(say('soloBusy'), 'bad'); return; }
+        if (sess) sess.leave(true);
+        if (prof.hero !== c.hero) { prof.hero = c.hero; save(); }
+        soloKeep = true;
+        try { startSolo('', c.run.diff, c.mate ? c.mate.hero : '', c); } finally { soloKeep = false; }
+      });
+      break;
+    }
     case 'daily': if (!sim) startDaily(); break;
     case 'mate': prof.mate = p.hero && heroOpen(p.hero) ? p.hero : ''; save(); pushProfile(); break;
     case 'diff': if (sim && !solo && !race && sim.setDiff(p && p.diff)) pushLobby(); break;
@@ -732,6 +805,8 @@ function onFx(list) {
 function phaseChange(ph) {
   if (sim.me && sim.me.falcon && !prof.ach.falcon) { prof.ach.falcon = 1; bookDirty = true; checkTitles(); }
   if (bookDirty) { bookDirty = false; save(); }
+  if (solo && ph === 'intro') soloMark(true);
+  if (solo && ph === 'over' && soloOwn && !sim.daily) soloDrop();
   if (ph === 'over') showOver();
   else {
     if (prevPhase === 'over' || overShown) { overShown = false; statsDone = -1; }
@@ -821,6 +896,7 @@ function frame(hidden) {
     if (!hidden) Render.draw(sim, acc / DT, { shake: !!prof.opts.shake, paused: false });
     pushHud(); pushShop();
     prevShop = sim.shop.open;
+    if (solo && soloOwn && Math.abs(t - soloAt) > (sim.phase === 'wave' ? 3 : 1)) { soloAt = t; soloMark(false); }
   }
   if (sess && !solo && !race && sim.diff !== lobDiff) {          /* صاحب الغرفة غيّر الصعوبة */
     const mine = sess.isHost; pushLobby();
@@ -847,11 +923,11 @@ function boot() {
     if (document.hidden) {
       if (sim && solo && sim.phase !== 'over') { paused = true; UI.paused(true); }
       else if (sim && sess && sess.isHost && roomSim().phase !== 'lobby') sess.handover();   /* بغرفة الانتظار صاحبها يبقى صاحبها (يطلع يرسل الرقم ويرجع) */
-      saveRun();
+      saveRun(); soloMark(false);
     } else { last = now(); if (cloudOn() && !sim && now() - cloudAt > 60) cloudSync(); }      /* رجعت للعبة: آخذ اللي لعبته بجهازي الثاني */
   });
   addEventListener('pagehide', () => {
-    saveRun();
+    saveRun(); soloMark(false);
     if (race && !race.over) { raceQuit(); endRunStats(); }          /* قفل الصفحة أو أعادها بنص السباق: جولته تنحسب والباقين ما ينتظرونه */
     if (sess && sess.state === 'in') sess.leave(true);
   });

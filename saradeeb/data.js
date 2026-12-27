@@ -394,7 +394,7 @@ const str = {
   offlineSolo: 'ما فيه نت، خلّنا نلعب لحالك', notfound: 'ما لقينا الغرفة', full: 'الغرفة مليانة',
   ver: 'حدّث الصفحة، فيه نسخة جديدة', timeout: 'ما قدرنا نتصل، جرّب مرة ثانية',
   afk: 'وينك؟ حرّك عشان تكمّل', afkKick: 'طلّعناك عشانك مو موجود', catchUp: 'عطيناك {n} ذهب تلحق فيها الربع',
-  restored: 'رجّعنا لك تطويراتك', seen: 'وحش جديد: {name}', bossPhase: '{name} عصّب!', bossDead: 'طاح {name}!',
+  restored: 'رجّعنا لك تطويراتك', soloBusy: 'جولتك مفتوحة بصفحة ثانية', soloNew: 'عندك جولة محفوظة واقفة على الموجة {n}. لو بدأت جديدة تروح المحفوظة.', soloNewYes: 'ابدأ جديدة', soloNewNo: 'لا، رجّعني', seen: 'وحش جديد: {name}', bossPhase: '{name} عصّب!', bossDead: 'طاح {name}!',
   champ: '{kind}: {name}! اقتلوها وخذوا جائزتها', champSolo: '{kind}: {name}! اقتلها وخذ جائزتها', champDead: 'طاحت النخبة! خذ الجائزة',
   diffSet: 'الصعوبة: {name}', combo: 'تركيبة! {name}: {desc}',
   comboDone: 'تكمّل تركيبة «{name}»', comboPair: 'تتركب مع «{name}»', eventTook: 'تم',
