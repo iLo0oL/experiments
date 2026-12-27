@@ -278,7 +278,7 @@ const EN = {
   "تصويب تلقائي": "Auto aim",
   "ضرب تلقائي": "Auto attack",
   "دائرة التحريك بالزاوية": "Fixed move stick",
-  "ملء الشاشة": "Fullscreen",
+  "ملء الشاشة": "Full screen",
   "استنى صاحب الغرفة يبدأ": "Waiting for the host to start",
   "فيه سباق شغّال، استنى يخلص": "A race is running. Wait for it to end",
   "مركزك بالسباق:": "Your place:",
@@ -470,7 +470,14 @@ const EN = {
   "انفصل هذا الجهاز، وتقدمه باقي عليه": "Device unlinked. Its progress stays on it",
   "ما لقينا هالرمز، تأكد منه": "Code not found. Check it",
   "ما قدرنا نوصل السيرفر، جرّب بعد شوي": "Could not reach the server. Try again shortly",
-  "جرّبت كثير، استنى شوي وارجع": "Too many tries. Wait a bit and come back"
+  "جرّبت كثير، استنى شوي وارجع": "Too many tries. Wait a bit and come back",
+  "ملء الشاشة على الآيفون": "Full screen on iPhone",
+  "سفاري ما يسمح للمواقع بملء الشاشة. أضف اللعبة للشاشة الرئيسية وتفتح بدون شريط المتصفح:": "Safari does not let websites go full screen. Add the game to your Home Screen and it opens without the browser bars:",
+  "اضغط زر المشاركة بالمتصفح": "Tap the Share button in the browser",
+  "اختر «إضافة إلى الشاشة الرئيسية»": "Choose \"Add to Home Screen\"",
+  "افتح اللعبة من أيقونتها الجديدة": "Open the game from its new icon",
+  "الأيقونة الجديدة تبدأ بدون تقدمك. انقله لها أول برمز من «انقل تقدمك».": "The new icon starts without your progress. Move it there first with a code from \"Move your progress\".",
+  "كيف؟": "How?"
 };
 const AR = /[\u0600-\u06FF]/, RUN = /[\u0600-\u06FF]+(?:[ \u00A0][\u0600-\u06FF]+)*/g, KEY = 'saradeeb.lang';
 let lang = 'ar';
