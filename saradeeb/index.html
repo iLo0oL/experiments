@@ -317,6 +317,11 @@ html[dir=rtl] .omates .pn{text-align:right}html[dir=ltr] .omates .pn{text-align:
 .stick i::after{content:'';position:absolute;inset:7px;clip-path:var(--pxc);background:rgba(24,20,37,.5)}
 .stick b{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;clip-path:var(--pxc);background:var(--l)}
 #stickR b{background:var(--gold)}
+/* شرح أول مرة: سطر تلميح تحت الشريط (مكان التنبيهات، والتنبيهات تنزل تحته) */
+#coach{position:absolute;z-index:9;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;width:max-content;max-width:min(92vw,520px);padding:4px 10px 6px;background:var(--k);border:2px solid var(--gold);color:#fff;font:700 15px/1.3 var(--tx);pointer-events:none}
+@media (orientation:landscape) and (max-height:520px){#coach{max-width:min(92vw,640px);font-size:13px;padding:2px 8px 4px}#coach b{font-size:17px}}
+#coach b{flex:none;font:800 20px/1 var(--px);color:var(--gold);direction:ltr}
+#ui:not([data-screen=game]) #coach{display:none}
 .ghost{position:absolute;z-index:2;pointer-events:none;display:grid;justify-items:center;gap:8px;transform:translate(-50%,50%)}
 .ghost i{width:84px;height:84px;clip-path:var(--pxc);background:rgba(255,255,255,.2);animation:blink 1s steps(2) infinite}
 .ghost b{padding:3px 9px 7px;background:var(--k);border:2px solid var(--gold);color:var(--gold);font:800 23px/1 var(--px);white-space:nowrap}
@@ -695,6 +700,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
     </div>
 
     <div id="banner" hidden><b id="bnTitle"></b><span id="bnSub"></span></div>
+    <div id="coach" hidden><b id="coN"></b><span id="coText"></span></div>
 
     <!-- الدكان بين الموجات -->
     <div id="shop" hidden>
@@ -854,7 +860,10 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
           <li><canvas data-tip="3" width="40" height="32"></canvas><div><b>اصرف ذهبك</b>
             <p>بين الموجات يفتح الدكان. اشترِ تطويرات تقوّيك للموجة الجاية.</p></div></li>
         </ol>
-        <button class="btn gold" id="bHowClose" type="button" data-snd="back">فهمت</button>
+        <div class="row2">
+          <button class="btn" id="bTut" type="button">أعد الشرح</button>
+          <button class="btn gold" id="bHowClose" type="button" data-snd="back">فهمت</button>
+        </div>
       </div>
     </div>
 

@@ -33,6 +33,10 @@ const T = {
   gearOpen: 'افتح {name}', gearShort: 'ناقصك {n}', gearHint: 'من الموجة الثانية وفوق، كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.', locked: 'مقفول',
   ovPts: 'نقاط الجولة:', ovPtsAll: 'معك', stPts: 'نقاطك',
   full: 'ملء الشاشة', how: 'كيف؟',
+  coMove: 'اسحب بإبهامك على يسار الشاشة عشان تمشي', coMoveFix: 'حرّك الدائرة اللي تحت يسار عشان تمشي', coMoveK: 'امشِ بـ WASD أو الأسهم',
+  coAim: 'اسحب بإبهامك على يمين الشاشة عشان تصوّب وتضرب', coAimAuto: 'بطلك يضرب لحاله. اسحب يمين الشاشة لو تبي تصوّب بنفسك', coAimK: 'صوّب بالماوس واضغط عشان تضرب', coAimAutoK: 'بطلك يضرب لحاله. صوّب بالماوس لو تبي تختار',
+  coSp: 'قدرتك الخاصة جاهزة: اضغط الزر الذهبي', coSpK: 'قدرتك الخاصة جاهزة: اضغط المسافة',
+  coBoss: 'كل خمس موجات يجي زعيم، وبعده تنزل طابق أعمق', coRed: 'العلامة الحمراء على الأرض يعني ضربة جاية. اطلع منها!',
   clOk: 'تقدمك محفوظ، وأجهزتك كلها عليها نفس التقدم', clBusy: 'نزامن تقدمك…', clOffline: 'ما قدرنا نوصل السيرفر. تقدمك باقي على جهازك، وبنحاول بعدين',
   clGone: 'هالرمز ما عاد موجود. افصل الجهاز واحفظ برمز جديد', clBad: 'الرمز عشر خانات، تأكد منه', clCopied: 'نسخنا الرمز',
   badCode: 'اكتب رقم الغرفة، خمس أرقام', poor: 'ذهبك ما يكفي', copied: 'نسخنا الرقم', copyFail: 'ما قدرنا ننسخ، اكتبه بيدك',
@@ -710,7 +714,12 @@ function placeTop() {
   /* فوق تحت الشريط على طول: نص الشاشة للبطل والوحوش، ما نغطيه */
   const bt = under(W >= 700 ? W * 0.6 : W) + 8;
   E.banner.style.top = bt + 'px';
-  E.toasts.style.top = (E.banner.hidden ? under(Math.min(W * 0.92, innerHeight <= 520 ? 620 : 430)) : bt + E.banner.offsetHeight) + 8 + 'px';
+  const tt = (E.banner.hidden ? under(Math.min(W * 0.92, innerHeight <= 520 ? 620 : 430)) : bt + E.banner.offsetHeight) + 8;
+  /* سطر الشرح مكان التنبيهات والتنبيهات تحته. ووقت لافتة الموجة ينخفي، عشان ما ينزل على البطل بالشاشات القصيرة */
+  const ban = !E.banner.hidden;
+  E.coach.style.visibility = ban ? 'hidden' : '';
+  if (!ban) E.coach.style.top = tt + 'px';
+  E.toasts.style.top = tt + (E.coach.hidden || ban ? 0 : E.coach.offsetHeight + 6) + 'px';
 }
 function hud(h) {
   h = h || {}; st.hud = h;
@@ -764,8 +773,8 @@ function hud(h) {
   const cd = clamp(num(h.spCd), 0, 1), rdy = cd <= 0 && !h.down;
   sty(E.spBtn, '--cd', String(Math.round(cd * 100) / 100)); cls(E.spBtn, 'rdy', rdy);
   tx(E.spName, h.spName || (heroOf(heroId(st.prof.hero)).sp || {}).name || '');
-  if (!h.firstRun) st.pulsed = false;
-  cls(E.spBtn, 'pulse', !!h.firstRun && rdy && !st.pulsed && phase === 'wave');
+  const co = play && h.coach && !st.shopOpen && !st.pauseOpen && !h.down ? h.coach : null, coId = co ? co.id : '';
+  cls(E.spBtn, 'pulse', coId === 'sp' && rdy);
   /* طحت */
   hid(E.downed, !(play && h.down && !st.shopOpen));
   if (h.down) {
@@ -776,10 +785,19 @@ function hud(h) {
   }
   const lay = (boss ? 1 : 0) + net + mates.length + (play ? 1 : 0);
   if (st.lay !== lay) { st.lay = lay; placeTop(); }
-  /* تلميحات أول مرة */
-  if (!h.firstRun || wave > 1) { st.usedL = st.usedR = false; }
-  const gh = play && !!h.firstRun && wave <= 1 && (phase === 'wave' || phase === 'intro') && inp.touch && !st.shopOpen && !st.pauseOpen && !h.down;
-  hid(E.ghostL, !(gh && !st.usedL && !fixOn())); hid(E.ghostR, !(gh && !st.usedR));
+  /* شرح أول مرة: سطر التلميح، ومعه مكان الإبهام على اللمس */
+  const tch = mode === 'touch' || (mode === '' && touchy());
+  if (coId !== 'move') st.usedL = false;
+  if (coId !== 'aim') st.usedR = false;
+  hid(E.ghostL, !(coId === 'move' && tch && !st.usedL && !fixOn())); hid(E.ghostR, !(coId === 'aim' && tch && !st.usedR));
+  let coKey = '';
+  if (co) {
+    const auto = !!(st.prof.opts && st.prof.opts.autoFire);
+    coKey = coId === 'move' ? (tch ? (fixOn() ? 'coMoveFix' : 'coMove') : 'coMoveK') : coId === 'aim' ? (tch ? (auto ? 'coAimAuto' : 'coAim') : auto ? 'coAimAutoK' : 'coAimK') : coId === 'sp' ? (tch ? 'coSp' : 'coSpK') : coId === 'boss' ? 'coBoss' : 'coRed';
+    tx(E.coN, co.n + '/' + co.of); tx(E.coText, T[coKey]);
+  }
+  hid(E.coach, !co);
+  if (st.coKey !== coKey) { st.coKey = coKey; placeTop(); }
   syncHome();
 }
 
@@ -789,7 +807,7 @@ function shop(s) {
   const open = !!s.open && st.screen === 'game', was = st.shopOpen;
   st.shopOpen = open; hid(E.shop, !open);
   if (!open) { if (was) { E.shCards._sig = null; hud(st.hud); } return; }
-  if (!was) { st.shopMax = 0; st.shopSec = -1; releaseAll(); closeEmote(); hid(E.downed, true); hid(E.ghostL, true); hid(E.ghostR, true); E.shop.scrollTop = 0; const a = doc.activeElement; if (a && a.blur && a !== doc.body) a.blur(); }
+  if (!was) { st.shopMax = 0; st.shopSec = -1; releaseAll(); closeEmote(); hid(E.downed, true); hid(E.ghostL, true); hid(E.ghostR, true); hid(E.coach, true); E.shop.scrollTop = 0; const a = doc.activeElement; if (a && a.blur && a !== doc.body) a.blur(); }
   const gold = Math.floor(num(s.gold));
   tx(E.shGold, gold);
   /* المؤقت */
@@ -1124,7 +1142,7 @@ function setup() {
   E.fJoin.addEventListener('submit', e => { e.preventDefault(); submitJoin(); });
   E.inCode.addEventListener('input', () => { const v = digits(E.inCode.value); if (v !== E.inCode.value) E.inCode.value = v; });
   E.inName.addEventListener('change', commitName); E.inName.addEventListener('blur', commitName);
-  on('bHow', () => hid(E.shHow, false)); on('bHowClose', () => hid(E.shHow, true));
+  on('bHow', () => hid(E.shHow, false)); on('bHowClose', () => hid(E.shHow, true)); on('bTut', () => { hid(E.shHow, true); act('tutAgain'); });
   on('bSet', () => sheetPause('settings', true)); on('bSetClose', () => sheetPause('settings', false));
   on('bBoard', () => openBoard(st.bdKind === 'me' ? 'solo' : st.bdKind)); on('bBoardClose', () => hid(E.shBoard, true));
   on('tabSolo', () => openBoard('solo')); on('tabTeam', () => openBoard('team')); on('tabMe', () => openBoard('me'));

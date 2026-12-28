@@ -152,7 +152,7 @@ let sim = null, sess = null, solo = false, mate = null, paused = false, visit = 
 let acc = 0, last = now(), prevPhase = '', prevShop = false, prevWave = 0, shopSig = '', overShown = false, afkWarned = false;
 let lastAd = '', firstRun = false, hostToastAt = 0;
 
-function destroySim() { soloFree(); sim = null; solo = false; mate = null; race = null; raceOn = {}; paused = false; visit = -1; prevPhase = ''; prevShop = false; overShown = false; UI.paused(false); UI.shop({ open: false }); }
+function destroySim() { soloFree(); coachStop(); sim = null; solo = false; mate = null; race = null; raceOn = {}; paused = false; visit = -1; prevPhase = ''; prevShop = false; overShown = false; UI.paused(false); UI.shop({ open: false }); }
 function toMenu(toastText, kind) {
   destroySim(); UI.screen('menu'); pushProfile();
   if (toastText) UI.toast(toastText, kind || 'bad');
@@ -163,10 +163,63 @@ function iosTipSoon() {
   if ((prof.tips && prof.tips.ios) || prof.stats.runs < 1 || !UI.iosTip) return;
   setTimeout(() => { if (!sim && !(prof.tips && prof.tips.ios)) UI.iosTip(); }, 900);      /* الواجهة نفسها تتأكد إنه على القائمة وما فيه نافذة مفتوحة */
 }
+/* ------------------------------------------------------------------ شرح أول مرة
+   تلميحات قصيرة وحدة وحدة بأول جولة للاعب الجديد، وكل تلميح يروح أول ما اللاعب يسويه. ما توقف اللعب.
+   الترتيب: امشِ ← اضرب ← القدرة ← (الموجة 2) الزعيم ← أول علامة حمراء. والدكان له تلميحه بمكانه.
+   اللي مات قبل ما يوصل القدرة يشوفه مرة ثانية بالجولة الجاية، وبس. ويرجّعه اللاعب من «كيف ألعب؟». */
+const COACH = ['move', 'aim', 'sp', 'boss', 'red'];
+let coach = null;
+function coachStart(o) {
+  coach = null;
+  const tp = prof.tips || {};
+  if ((o && (o.daily || o.race)) || !(tp.tutAgain || (!tp.tut && (prof.stats.runs === 0 || tp.tutMore)))) return;
+  coach = { i: 0, t: 0, on: false, x: 0, y: 0, has: false, dist: 0, kills: -1, spUsed: false, again: !!tp.tutAgain };
+  if (tp.tutAgain) { prof.tips = Object.assign({}, tp); delete prof.tips.tutAgain; save(); }
+}
+function coachStop() {
+  if (!coach) return;
+  const far = coach.i >= 3 || coach.again, tp = Object.assign({}, prof.tips);          /* اللي طلبه من «أعد الشرح» يشوفه جولة وحدة بس */
+  coach = null;
+  if (far || tp.tutMore) { tp.tut = 1; delete tp.tutMore; } else tp.tutMore = 1;
+  prof.tips = tp; save();
+}
+function coachNext() { coach.i++; coach.t = 0; coach.on = false; coach.kills = -1; if (coach.i >= COACH.length) coachStop(); }
+function coachTick(dt) {
+  if (!coach || !sim || !sim.ready || race) return;
+  const me = sim.me, ph = sim.phase, id = COACH[coach.i];
+  if (!me) return;
+  if (me.spT > 0) coach.spUsed = true;
+  if (ph === 'over' || ph === 'lobby' || me.down) { if (id !== 'red') coach.on = false; coach.has = false; return; }
+  const fight = ph === 'wave' || ph === 'intro', MIN = 2.5;          /* كل تلميح يبان على الأقل ثانيتين ونص، حتى لو اللاعب سواه على طول */
+  if (id === 'move') {
+    coach.on = fight;
+    if (!fight) { coach.has = false; return; }
+    if (coach.has) { const d = Math.hypot(me.x - coach.x, me.y - coach.y); if (d < 40) coach.dist += d; }
+    coach.x = me.x; coach.y = me.y; coach.has = true; coach.t += dt;
+    if ((coach.dist >= 70 && coach.t > 6) || coach.t > 25) coachNext();          /* أول ثواني الموجة لافتة «الموجة 1» فوق التلميح */
+  } else if (id === 'aim') {
+    coach.on = ph === 'wave';
+    if (!coach.on) return;
+    if (coach.kills < 0) coach.kills = me.kills;
+    coach.t += dt;
+    if ((me.kills > coach.kills && coach.t > MIN) || coach.t > 25) coachNext();
+  } else if (id === 'sp') {
+    if (coach.spUsed && (!coach.on || coach.t > MIN)) { coachNext(); return; }
+    coach.on = ph === 'wave' || coach.on;
+    if (ph === 'wave') { coach.t += dt; if (coach.t > 30) coachNext(); }
+  } else if (id === 'boss') {
+    coach.on = fight && sim.wave >= 2;
+    if (coach.on) { coach.t += dt; if (coach.t > 8) coachNext(); }
+  } else if (!coach.on) {          /* red: ننتظر أول علامة حمراء */
+    if (ph === 'wave' && sim.telegraphs.length > 0) coach.on = true; else if (sim.wave > 6) coachNext();
+  } else if (fight) { coach.t += dt; if (coach.t > 6) coachNext(); }
+}
+function coachHud() { return coach && coach.on && !race ? { id: COACH[coach.i], n: coach.i + 1, of: COACH.length } : null; }
 function newSim(o) {
   sim = Sim.create(Object.assign({ seed: (Math.random() * 4294967295) >>> 0, name: prof.name, hero: prof.hero }, o));
   prevPhase = ''; prevShop = false; prevWave = 0; shopSig = ''; overShown = false; afkWarned = false; acc = 0; last = now();
   firstRun = prof.stats.runs === 0; lobDiff = sim.diff; champAt = -1;
+  coachStart(o);
   statsDone = -1;         /* محاكاة جديدة = جولة جديدة تنحسب (كانت الجولة الثانية «لحالك» بعد الرجوع للقائمة ما تنحسب) */
   D.ctxHero = prof.hero;
 }
@@ -723,6 +776,7 @@ function onAction(a, p) {
       prof.title = prof.title === p.id ? '' : p.id; save(); pushProfile();
       if (sess) sess.setMe({ tt: D.titleNo(prof.title) });
       break;
+    case 'tutAgain': prof.tips = Object.assign({}, prof.tips, { tutAgain: 1 }); save(); UI.toast(say('tutNext'), 'info'); break;
     case 'tip': if (p.k) { prof.tips = Object.assign({}, prof.tips, { [String(p.k).slice(0, 12)]: 1 }); save(); } break;
     case 'cloudNew': if (!cloudOn()) cloudNew(); break;
     case 'cloudLink': cloudLink(p.code); break;
@@ -827,7 +881,7 @@ function pushHud() {
     for (const q of raceRows().sort((x, y) => x.slot - y.slot)) if (!q.me) hud.mates.push({ slot: q.slot, name: q.name, hp: q.o ? 0 : q.hp, maxHp: 100, down: !!q.o && !q.out, conn: !q.out, tag: say(q.o ? 'raceTagOut' : 'raceTag', { n: q.w }) });
   } else for (const p of sim.players) if (p && !p.me) hud.mates.push(p);
   hud.net = solo || !sess ? 'ok' : sess.state === 'reconnecting' ? 'reconnecting' : !race && sess.hostAge() > 1.5 ? 'lag' : 'ok';
-  hud.firstRun = firstRun && sim.wave <= 1;
+  hud.firstRun = firstRun && sim.wave <= 1; hud.coach = coachHud();
   UI.hud(hud);
 }
 function pushShop() {
@@ -860,7 +914,7 @@ function pushShop() {
     event: ev ? { kind: ev.kind, name: evDef.name, desc: evDef.desc.split('{g}').join(String(ev.g)).split('{hp}').join(String(ev.hp)), ask: !!evDef.ask, done: !!ev.done } : null,
     cards: sh.cards.map(c => { const u = D.upgrades[c.id], free = sh.free && !c.sold; return { id: c.id, rarity: c.rarity, price: free ? 0 : c.price, free, sold: c.sold, name: u.name, desc: u.desc(c.rarity, me.hero), icon: u.icon, afford: free || c.price <= me.gold, tag: c.sold ? null : tagOf(c.id) }; }),
     timeLeft: timed ? sim.phaseLeft : null, ready: sh.ready, readyCount: rdy, total,
-    hint: firstRun && sim.wave <= 1 && !sh.ready ? say('shopHint') : sh.ready && total > 1 ? say('shopWait') : '' });
+    hint: coach && sim.wave <= 1 && !sh.ready ? say(sh.cards.some(c => c.sold) || !sh.cards.some(c => !c.sold && (sh.free || c.price <= me.gold)) ? 'coReady' : 'coBuy') : sh.ready && total > 1 ? say('shopWait') : '' });
 }
 function frame(hidden) {
   const t = now();
@@ -885,6 +939,7 @@ function frame(hidden) {
     if (sim.netOut) { if (mate) mate.fromHost(sim.netOut); else if (sess && !solo) sess.send(sim.netOut); sim.netOut = null; }
     if (mate) mate.step(DT);
   }
+  if (coach) coachTick(Math.min(0.25, dt));
   const fx = sim.fx.splice(0);
   if (fx.length) { onFx(fx); Render.fx(fx); Audio.fx(fx, sim.me); }
   if (race) raceTick(t);
