@@ -335,6 +335,11 @@ html[dir=rtl] .omates .pn{text-align:right}html[dir=ltr] .omates .pn{text-align:
 @media (orientation:landscape) and (max-height:520px){#coach{max-width:min(92vw,640px);font-size:13px;padding:2px 8px 4px}#coach b{font-size:17px}}
 #coach b{flex:none;font:800 20px/1 var(--px);color:var(--gold);direction:ltr}
 #ui:not([data-screen=game]) #coach{display:none}
+/* تفرّج بالسباق: شريط تحت فيه اسم اللي أتفرج عليه، وأزرار اللعب تنخفي */
+#watchBar{position:absolute;z-index:7;left:50%;transform:translateX(-50%);bottom:max(12px,var(--sb));display:flex;align-items:center;gap:8px;max-width:calc(100vw - 16px);padding:5px;background:var(--k);border:3px solid var(--gold);pointer-events:auto}
+#watchBar p{min-width:0;margin:0;padding:0 4px;font:700 14px/1.25 var(--tx);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#watchBar p b{color:var(--y)}
+#watchBar .btn{flex:none;min-height:40px;padding:0 12px 3px;font-size:20px}
+#ui.watch #pad,#ui.watch #spBtn,#ui.watch #bPause,#ui.watch #bEmote,#ui.watch #goldBox,#ui.watch #downed,#ui.watch .ghost{display:none!important}
 .ghost{position:absolute;z-index:2;pointer-events:none;display:grid;justify-items:center;gap:8px;transform:translate(-50%,50%)}
 .ghost i{width:84px;height:84px;clip-path:var(--pxc);background:rgba(255,255,255,.2);animation:blink 1s steps(2) infinite}
 .ghost b{padding:3px 9px 7px;background:var(--k);border:2px solid var(--gold);color:var(--gold);font:800 23px/1 var(--px);white-space:nowrap}
@@ -704,6 +709,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
       <div class="panel" id="emoteMenu" role="menu" hidden></div>
     </div>
 
+    <div id="watchBar" hidden><button class="btn sm" id="bWatchOff" type="button" data-snd="back">النتيجة</button><p><span id="wtLbl"></span> <b id="wtName" data-keep dir="auto"></b></p><button class="btn sm gold" id="bWatchNext" type="button">التالي</button></div>
     <button id="spBtn" type="button" aria-label="القدرة الخاصة" hidden><i></i><b id="spName">هجمة</b><small>مسافة</small></button>
 
     <div id="downed" role="status" hidden>
@@ -837,6 +843,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
           <div class="picker mini" id="pickOver" role="radiogroup" aria-label="بطلك للجولة الجاية"></div>
           <div class="row2" id="ovBtns">
             <button class="btn gold" id="bAgain" type="button" hidden>مرة ثانية</button>
+            <button class="btn green" id="bWatch" type="button" hidden>تفرّج</button>
             <button class="btn" id="bShareRes" type="button">شارك</button>
             <button class="btn" id="bMenu" type="button" data-snd="back">القائمة</button>
           </div>

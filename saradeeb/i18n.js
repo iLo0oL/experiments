@@ -512,7 +512,14 @@ const EN = {
   "المهام": "Quests",
   "مهام اليوم": "Daily quests",
   "خلصت": "Done",
-  "كل مهمة تخلصها تعطيك نقاط، من أي طور تلعبه. تتبدل كل يوم نص الليل بتوقيت السعودية.": "Each quest you finish gives you points, in any mode. They change every day at midnight, Saudi time."
+  "كل مهمة تخلصها تعطيك نقاط، من أي طور تلعبه. تتبدل كل يوم نص الليل بتوقيت السعودية.": "Each quest you finish gives you points, in any mode. They change every day at midnight, Saudi time.",
+  "تفرّج": "Watch",
+  "النتيجة": "Results",
+  "التالي": "Next",
+  "تتفرج على": "Watching",
+  "بالدكان الحين:": "In the shop:",
+  "نجيب لك صورة": "Loading",
+  "ما وصلتنا صورة {name}": "Couldn't load {name}'s game"
 };
 const AR = /[\u0600-\u06FF]/, RUN = /[\u0600-\u06FF]+(?:[ \u00A0][\u0600-\u06FF]+)*/g, KEY = 'saradeeb.lang';
 let lang = 'ar';

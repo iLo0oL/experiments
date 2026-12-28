@@ -32,7 +32,7 @@ const T = {
   skins: 'الأشكال', gearSkins: 'أشكال {name}', gearHero: 'بطل مقفول', ptsYou: 'نقاطك', skBase: 'الأصلي', skOn: 'لابسه', skHave: 'عندك',
   gearOpen: 'افتح {name}', gearShort: 'ناقصك {n}', gearHint: 'من الموجة الثانية وفوق، كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.', locked: 'مقفول',
   ovPts: 'نقاط الجولة:', ovPtsAll: 'معك', stPts: 'نقاطك',
-  full: 'ملء الشاشة', how: 'كيف؟', qDone: 'خلصت',
+  full: 'ملء الشاشة', how: 'كيف؟', qDone: 'خلصت', wtOn: 'تتفرج على', wtShop: 'بالدكان الحين:', wtWait: 'نجيب لك صورة',
   coMove: 'اسحب بإبهامك على يسار الشاشة عشان تمشي', coMoveFix: 'حرّك الدائرة اللي تحت يسار عشان تمشي', coMoveK: 'امشِ بـ WASD أو الأسهم',
   coAim: 'اسحب بإبهامك على يمين الشاشة عشان تصوّب وتضرب', coAimAuto: 'بطلك يضرب لحاله. اسحب يمين الشاشة لو تبي تصوّب بنفسك', coAimK: 'صوّب بالماوس واضغط عشان تضرب', coAimAutoK: 'بطلك يضرب لحاله. صوّب بالماوس لو تبي تختار',
   coSp: 'قدرتك الخاصة جاهزة: اضغط الزر الذهبي', coSpK: 'قدرتك الخاصة جاهزة: اضغط المسافة',
@@ -358,6 +358,7 @@ function screen(name) {
     if (name === 'menu' || name === 'over' || name === 'lobby') { const s = E[SCREENS[name]]; if (s) s.scrollTop = 0; }
   }
   if (!g && prev === 'game') st.shop = {};   // دكان الجولة اللي راحت ما يرجع يفتح
+  if (!g) { st.watch = false; cls(E.ui, 'watch', false); hid(E.watchBar, true); }
   if (!g) { hid(E.shop, true); st.shopOpen = false; hid(E.downed, true); hid(E.banner, true); hid(E.ghostL, true); hid(E.ghostR, true); }
   else { hud(st.hud); if (st.shop && st.shop.open) shop(st.shop); }
   syncPickers(); refit(); placeTop(); syncHome();
@@ -452,6 +453,7 @@ function over(o) {
     }
   }
   hid(E.bAgain, !o.canRestart); tx(E.bAgain, rc ? T.backRoom : T.again);
+  hid(E.bWatch, !o.canWatch); hid(E.bShareRes, !!o.canWatch);          /* لسا فيه أحد يلعب: «تفرّج» مكان «شارك» لين تطلع النتيجة */
   syncPickers();
 }
 
@@ -699,7 +701,7 @@ function paused(on) {
   if (!on) hid(E.shConfirm, true);
   sheetPause('pause', on);
 }
-function askPause() { if (st.screen !== 'game' || st.pauseOpen) return; paused(true); act('pause'); }
+function askPause() { if (st.screen !== 'game' || st.pauseOpen || st.watch) return; paused(true); act('pause'); }
 function askResume() { if (!st.pauseOpen) return; paused(false); act('resume'); }
 const inRoom = () => st.coop && !(st.hud && st.hud.solo);           /* مع الرفيق الآلي فيه «ربع» بس ما فيه غرفة، واللعبة توقف */
 function confirmLeave() { st.cfFn = null; tx(E.cfYes, T.cfYes); tx(E.cfNo, T.cfNo); tx(E.cfText, inRoom() ? T.leaveCoop : T.leaveSolo); hid(E.shConfirm, false); }
@@ -717,6 +719,7 @@ function onEsc() {
   if (!E.shHow.hidden || !E.shBoard.hidden) { hid(E.shHow, true); hid(E.shBoard, true); sfx('ui_back'); return; }
   if (!E.shPause.hidden) { sfx('ui_back'); if (st.pauseOpen) askResume(); else sheetPause('settings', false); return; }
   if (!E.emoteMenu.hidden) { closeEmote(); return; }
+  if (st.screen === 'game' && st.watch) { sfx('ui_back'); act('watchOff'); return; }
   if (st.screen === 'game') { sfx('ui_click'); askPause(); }
 }
 
@@ -802,6 +805,9 @@ function hud(h) {
   }
   const lay = (boss ? 1 : 0) + net + mates.length + (play ? 1 : 0);
   if (st.lay !== lay) { st.lay = lay; placeTop(); }
+  /* تفرّج بالسباق */
+  { const wt = play && h.watch ? h.watch : null; st.watch = !!wt; cls(E.ui, 'watch', !!wt); hid(E.watchBar, !wt);
+    if (wt) { tx(E.wtLbl, !wt.ready ? T.wtWait : wt.shop ? T.wtShop : T.wtOn); tx(E.wtName, wt.name || T.noName); hid(E.bWatchNext, !wt.more); } }
   /* شرح أول مرة: سطر التلميح، ومعه مكان الإبهام على اللمس */
   const tch = mode === 'touch' || (mode === '' && touchy());
   if (coId !== 'move') st.usedL = false;
@@ -1180,7 +1186,7 @@ function setup() {
   { const en = !!(SRD.L && SRD.L.en); E.bLang.textContent = en ? 'العربية' : 'English'; E.bLang.lang = en ? 'ar' : 'en'; E.bLang.dir = en ? 'rtl' : 'ltr';
     on('bLang', () => { commitName(); if (SRD.L) SRD.L.set(en ? 'ar' : 'en'); }); } on('bRace', () => { autoFull(); act('race'); }); on('bDiff', () => openDiff('lobby')); on('bDiffClose', () => hid(E.shDiff, true)); on('bLobLeave', () => act('leave'));
   on('bCopy', copyCode); on('bShare', () => act('share'));
-  on('bAgain', () => { autoFull(); act('again'); }); on('bMenu', () => act('leave')); on('bShareRes', shareResult);
+  on('bAgain', () => { autoFull(); act('again'); }); on('bMenu', () => act('leave')); on('bShareRes', shareResult); on('bWatch', () => act('watch')); on('bWatchNext', () => act('watchNext')); on('bWatchOff', () => act('watchOff'));
   /* داخل اللعبة */
   on('bPause', askPause); on('bResume', askResume); on('bLeave', confirmLeave);
   on('cfYes', () => { const f = st.cfFn; st.cfFn = null; hid(E.shConfirm, true); if (f) { f(); return; } sheetPause('pause', false); act('leave'); });
