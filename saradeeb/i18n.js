@@ -497,7 +497,22 @@ const EN = {
   "الشرح بيطلع معك بجولتك الجاية": "The tutorial will show in your next run",
   "أعد الشرح": "Replay tutorial",
   "بطلك يضرب لحاله. اسحب يمين الشاشة لو تبي تصوّب بنفسك": "Your hero attacks on its own. Drag on the right side to aim yourself",
-  "بطلك يضرب لحاله. صوّب بالماوس لو تبي تختار": "Your hero attacks on its own. Aim with the mouse to pick a target"
+  "بطلك يضرب لحاله. صوّب بالماوس لو تبي تختار": "Your hero attacks on its own. Aim with the mouse to pick a target",
+  "اقتل {n} وحش": "Kill {n} monsters",
+  "اقتل {n} {name}": "Kill {n} × {name}",
+  "وصّل الموجة {n}": "Reach wave {n}",
+  "وصّل الموجة {n} وأنت {name}": "Reach wave {n} as {name}",
+  "وصّل الموجة {n} على «{name}»": "Reach wave {n} on {name}",
+  "وصّل الموجة {n} بتحدي اليوم": "Reach wave {n} in the daily challenge",
+  "اقتل زعيم": "Kill a boss",
+  "اقتل {n} زعماء": "Kill {n} bosses",
+  "اقتل {n} وحوش نخبة": "Kill {n} elite monsters",
+  "اقتل {n} وحش بجولة وحدة": "Kill {n} monsters in one run",
+  "خلصت مهمة: {text}. خذ {n} نقطة": "Quest done: {text}. +{n} points",
+  "المهام": "Quests",
+  "مهام اليوم": "Daily quests",
+  "خلصت": "Done",
+  "كل مهمة تخلصها تعطيك نقاط، من أي طور تلعبه. تتبدل كل يوم نص الليل بتوقيت السعودية.": "Each quest you finish gives you points, in any mode. They change every day at midnight, Saudi time."
 };
 const AR = /[\u0600-\u06FF]/, RUN = /[\u0600-\u06FF]+(?:[ \u00A0][\u0600-\u06FF]+)*/g, KEY = 'saradeeb.lang';
 let lang = 'ar';

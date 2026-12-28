@@ -318,6 +318,17 @@ const diffs = [
   { id: 'hard', name: 'صعب', desc: 'وحوش أكثر وأقوى', hp: 1.3, dmg: 1.3, spd: 1.06, budget: 1.2, elite: 0.06, eliteFrom: 4, board: '-h' },
   { id: 'hell', name: 'جحيم', desc: 'للي يبي يتعذب', hp: 1.65, dmg: 1.65, spd: 1.12, budget: 1.4, elite: 0.12, eliteFrom: 2, board: '-x' }
 ];
+/* مهام اليوم: ثلاث كل يوم، وحدة من كل مجموعة، ونفسها عند كل اللاعبين. r = نقاط الجائزة.
+   kills أي وحش | type نوع معيّن | wave وصّل موجة (ومعه بطل أو صعوبة أو تحدي اليوم) | boss زعيم | champ نخبة | run قتلى بجولة وحدة */
+const quests = [
+  [{ id: 'k150', kind: 'kills', need: 150, r: 10 }, { id: 't-skel', kind: 'type', mt: 'skel', need: 50, r: 10 }, { id: 't-bat', kind: 'type', mt: 'bat', need: 40, r: 10 }, { id: 'k300', kind: 'kills', need: 300, r: 20 },
+    { id: 't-scarab', kind: 'type', mt: 'scarab', need: 60, r: 10 }, { id: 't-bonebow', kind: 'type', mt: 'bonebow', need: 30, r: 10 }, { id: 't-scorp', kind: 'type', mt: 'scorp', need: 25, r: 15 }, { id: 't-mummy', kind: 'type', mt: 'mummy', need: 15, r: 15 }],
+  [{ id: 'w8', kind: 'wave', need: 8, r: 10 }, { id: 'h-archer', kind: 'wave', hero: 'archer', need: 8, r: 15 }, { id: 'w12', kind: 'wave', need: 12, r: 15 }, { id: 'h-mage', kind: 'wave', hero: 'mage', need: 8, r: 15 },
+    { id: 'x6', kind: 'wave', diff: 1, need: 6, r: 15 }, { id: 'h-knight', kind: 'wave', hero: 'knight', need: 8, r: 15 }, { id: 'w16', kind: 'wave', need: 16, r: 25 }, { id: 'h-healer', kind: 'wave', hero: 'healer', need: 8, r: 15 }],
+  [{ id: 'b1', kind: 'boss', need: 1, r: 10 }, { id: 'c3', kind: 'champ', need: 3, r: 15 }, { id: 'd5', kind: 'wave', daily: true, need: 5, r: 10 }, { id: 'r100', kind: 'run', need: 100, r: 15 }, { id: 'b2', kind: 'boss', need: 2, r: 20 }]
+];
+const QSTEP = [3, 5, 2];          /* كل مجموعة تلف على مهامها كلها قبل ما تعيد، ويومين ورا بعض ما يتشابهون */
+const questsFor = day => { const n = Math.floor(Date.UTC(+String(day).slice(0, 4), +String(day).slice(4, 6) - 1, +String(day).slice(6, 8)) / 864e5) || 0; return quests.map((g, i) => g[(n * QSTEP[i] + i) % g.length]); };
 /* النخبة: وحش واحد بكل موجة (غير موجات الزعماء) له صفة. رقم الصفة بالرسائل = موقعها هنا + 1 */
 const champs = [
   { id: 'fast', name: 'نخبة سريعة', spd: 1.45, hp: 1, dmg: 1, size: 1.35 },
@@ -381,7 +392,9 @@ const titleName = n => { const t = titles[(n | 0) - 1]; return t ? t.name : ''; 
 const str = {
   wave: 'الموجة {n}', waveSub: 'استعد!', boss: 'زعيم!', bossSub: '{name}',
   clear: 'خلّصتوا الموجة {n}', clearSolo: 'خلّصت الموجة {n}', shop: 'السوق', shopSub: 'اشترِ وتجهّز',
-  shopHint: 'اختر تطويرة وبعدين اضغط جاهز', coBuy: 'اضغط على تطويرة عشان تشتريها', coReady: 'تمام! اضغط «جاهز» للموجة الجاية', tutNext: 'الشرح بيطلع معك بجولتك الجاية', shopWait: 'ننتظر الباقين…',
+  shopHint: 'اختر تطويرة وبعدين اضغط جاهز',
+  qKills: 'اقتل {n} وحش', qType: 'اقتل {n} {name}', qWave: 'وصّل الموجة {n}', qHero: 'وصّل الموجة {n} وأنت {name}', qDiff: 'وصّل الموجة {n} على «{name}»', qDaily: 'وصّل الموجة {n} بتحدي اليوم',
+  qBoss: 'اقتل زعيم', qBosses: 'اقتل {n} زعماء', qChamp: 'اقتل {n} وحوش نخبة', qRun: 'اقتل {n} وحش بجولة وحدة', questDone: 'خلصت مهمة: {text}. خذ {n} نقطة', coBuy: 'اضغط على تطويرة عشان تشتريها', coReady: 'تمام! اضغط «جاهز» للموجة الجاية', tutNext: 'الشرح بيطلع معك بجولتك الجاية', shopWait: 'ننتظر الباقين…',
   descend: 'ننزل تحت…', floor: 'الطابق {n}', over: 'طاحوا الكل', overSolo: 'طحت!',
   down: 'طحت! استنى أحد يقوّمك', downSolo: 'طحت!', revived: 'قمت! كمّل', soul: 'روح ثانية! قمت من جديد',
   mateDown: '{name} طاح، قوّمه!', mateUp: '{name} قام',
@@ -416,7 +429,7 @@ function say(key, vars) {
 
 SRD.Data = {
   VER, heroIds, heroes, skins, monsters, monsterIds, bossIds, projKinds, hazardKinds, dropKinds,
-  upgradeIds, upgrades, themes, emotes, rules, diffs, champs, combos, events, bookIds, tips, titles, titleNo, titleName, str, say, ctxHero: null
+  upgradeIds, upgrades, themes, emotes, rules, diffs, champs, combos, events, bookIds, tips, titles, titleNo, titleName, quests, questsFor, str, say, ctxHero: null
 };
 if (SRD.L) SRD.L.deep(SRD.Data);          /* النسخة الإنجليزية: الأسماء والأوصاف تتبدل مكانها */
 })();
