@@ -32,7 +32,7 @@ const T = {
   skins: 'الأشكال', gearSkins: 'أشكال {name}', gearHero: 'بطل مقفول', ptsYou: 'نقاطك', skBase: 'الأصلي', skOn: 'لابسه', skHave: 'عندك',
   gearOpen: 'افتح {name}', gearShort: 'ناقصك {n}', gearHint: 'من الموجة الثانية وفوق، كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.', locked: 'مقفول',
   ovPts: 'نقاط الجولة:', ovPtsAll: 'معك', stPts: 'نقاطك',
-  full: 'ملء الشاشة', how: 'كيف؟', qDone: 'خلصت', wtOn: 'تتفرج على', wtShop: 'بالدكان الحين:', wtWait: 'نجيب لك صورة',
+  full: 'ملء الشاشة', how: 'كيف؟', qDone: 'خلصت', wtOn: 'تتفرج على', hhLbl: 'بينكم: ', rvW: 'فزت ', rvL: 'فاز ', rvT: 'تعادل ', rvNone: 'ما سابقت أحد للحين. سوّ غرفة مع صاحبك واضغط «سباق».', wtShop: 'بالدكان الحين:', wtWait: 'نجيب لك صورة',
   coMove: 'اسحب بإبهامك على يسار الشاشة عشان تمشي', coMoveFix: 'حرّك الدائرة اللي تحت يسار عشان تمشي', coMoveK: 'امشِ بـ WASD أو الأسهم',
   coAim: 'اسحب بإبهامك على يمين الشاشة عشان تصوّب وتضرب', coAimAuto: 'بطلك يضرب لحاله. اسحب يمين الشاشة لو تبي تصوّب بنفسك', coAimK: 'صوّب بالماوس واضغط عشان تضرب', coAimAutoK: 'بطلك يضرب لحاله. صوّب بالماوس لو تبي تختار',
   coSp: 'قدرتك الخاصة جاهزة: اضغط الزر الذهبي', coSpK: 'قدرتك الخاصة جاهزة: اضغط المسافة',
@@ -299,6 +299,7 @@ function profile(p) {
   if ('daily' in p) pr.daily = p.daily || {};
   if ('book' in p) pr.book = p.book;
   if ('titles' in p) pr.titles = p.titles;
+  if ('rivals' in p) pr.rivals = p.rivals;
   if ('title' in p) pr.title = p.title;
   if ('pts' in p) pr.pts = num(p.pts);
   if ('own' in p) pr.own = p.own || {};
@@ -437,6 +438,7 @@ function over(o) {
       c.appendChild(mk('i', '', rank(m) + '. ')); c.appendChild(pn); li.appendChild(c);
       li.appendChild(mk('b', '', Math.round(num(m.wave)))); li.appendChild(mk('b', '', Math.round(num(m.kills))));
       li.appendChild(mk('b', 'st', m.out ? T.rcOut : m.over ? '' : T.rcPlay));
+      if (m.h2h) li.appendChild(mk('small', 'hh', T.hhLbl + h2hText(m.h2h)));          /* سجلي مع هالخصم بعد هالسباق */
       ul.appendChild(li);
     });
   } else if (mates.length >= 2) {
@@ -579,11 +581,11 @@ function myStats() {
   const p = st.prof, by = (p.best && p.best.byHero) || {}, s = p.stats || {};
   st.bdKind = 'me';
   E.tabSolo.setAttribute('aria-selected', 'false'); E.tabTeam.setAttribute('aria-selected', 'false'); E.tabMe.setAttribute('aria-selected', 'true');
-  const view = st.meView === 'titles' || st.meView === 'book' ? st.meView : 'stats', keep = E.bdRows._view === view ? E.bdRows.scrollTop : 0;
+  const view = st.meView === 'titles' || st.meView === 'book' || st.meView === 'races' ? st.meView : 'stats', keep = E.bdRows._view === view ? E.bdRows.scrollTop : 0;
   hid(E.bdRows, false); hid(E.bdState, true); cls(E.bdRows, 'plain', true); cls(E.bdRows, 'st', view === 'stats'); E.bdRows.textContent = ''; syncBoardDiffs(false);
   hid(E.bdMe, false); E.bdRows._view = view;
   Array.from(E.bdMe.children).forEach(b => b.setAttribute('aria-selected', b.dataset.view === view ? 'true' : 'false'));
-  if (view !== 'stats') { (view === 'titles' ? myTitles : myBook)(); E.bdRows.scrollTop = keep; return; }
+  if (view !== 'stats') { (view === 'titles' ? myTitles : view === 'book' ? myBook : myRaces)(); E.bdRows.scrollTop = keep; return; }
   const row = (label, val, isNum) => { const li = mk('li'); li.appendChild(mk('span', '', label)); li.appendChild(mk('b', isNum ? 'num' : '', val)); E.bdRows.appendChild(li); return li; };
   for (const id of heroIds()) {
     const w = Math.round(num(by[id])), li = row(heroOf(id).name, w ? '' : heroLocked(id) ? T.locked : T.stNone, false);
@@ -606,6 +608,17 @@ function myTitles() {
   }
 }
 /* كتاب الوحوش: اللي قابلته يبيّن بصورته ونصيحته وكم قتلت منه، والباقي علامة استفهام */
+const h2hText = h => T.rvW + Math.round(num(h.w)) + ' · ' + T.rvL + Math.round(num(h.l)) + (num(h.t) ? ' · ' + T.rvT + Math.round(num(h.t)) : '');
+/* سباقاتك: سجلك مع كل واحد سابقته، الأحدث أول */
+function myRaces() {
+  const list = Array.isArray(st.prof.rivals) ? st.prof.rivals : [];
+  if (!list.length) { const li = mk('li', 'rv none'); li.appendChild(mk('span', '', T.rvNone)); E.bdRows.appendChild(li); return; }
+  for (const r of list) {
+    if (!r) continue;
+    const li = mk('li', 'rv'), n = keep(mk('span', '', r.name || T.noName)); n.dir = 'auto';
+    li.appendChild(n); li.appendChild(mk('b', '', h2hText(r))); E.bdRows.appendChild(li);
+  }
+}
 const BK = 36;
 function myBook() {
   const d = data(), book = st.prof.book || {}, ids = d.bookIds || [];

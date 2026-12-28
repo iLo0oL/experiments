@@ -519,7 +519,13 @@ const EN = {
   "تتفرج على": "Watching",
   "بالدكان الحين:": "In the shop:",
   "نجيب لك صورة": "Loading",
-  "ما وصلتنا صورة {name}": "Couldn't load {name}'s game"
+  "ما وصلتنا صورة {name}": "Couldn't load {name}'s game",
+  "بينكم:": "Head to head:",
+  "فزت": "You",
+  "فاز": "Them",
+  "تعادل": "Tied",
+  "سباقاتك": "Races",
+  "ما سابقت أحد للحين. سوّ غرفة مع صاحبك واضغط «سباق».": "You haven't raced anyone yet. Make a room with a friend and press “Race”."
 };
 const AR = /[\u0600-\u06FF]/, RUN = /[\u0600-\u06FF]+(?:[ \u00A0][\u0600-\u06FF]+)*/g, KEY = 'saradeeb.lang';
 let lang = 'ar';

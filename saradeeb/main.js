@@ -39,6 +39,7 @@ function fixProfile(p) {
   p.diff = Math.max(0, Math.min(D.diffs.length - 1, p.diff | 0));
   p.stats = Object.assign({ runs: 0, kills: 0, gold: 0 }, p.stats);
   p.pts = Math.max(0, Math.floor(+p.pts) || 0);
+  p.rivals = SRD.Cloud.capRivals(SRD.Cloud.rivals(p.rivals));
   { const q = p.quests && typeof p.quests === 'object' ? p.quests : {}, o = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {}); p.quests = { day: typeof q.day === 'string' ? q.day : '', p: o(q.p), d: o(q.d) }; }
   if (!p.ptsInit) { p.ptsInit = 1; p.pts += (p.best.wave | 0) * 5 + Math.min(100, p.stats.runs | 0) * 2; }      /* هدية مرة وحدة للي لعب قبل النقاط */
   /* كتاب الوحوش {نوع: كم قتلت} + عدادات الإنجازات + الألقاب المفتوحة + اللقب المختار */
@@ -123,6 +124,29 @@ function dailyToday() { const d = prof.daily, k = dayKey(); if (d.day !== k) { d
 /* السلسلة حيّة إذا لعب اليوم أو أمس */
 function dailyInfo() { const d = dailyToday(); return { best: d.best | 0, tries: d.tries | 0, streak: d.last === d.day || d.last === prevDay(d.day) ? d.streak | 0 : 0 }; }
 let dailyDay = '';
+/* سجل السباقات بيني وبين أصحابي. الخصم نعرفه برقم مشتق من حسابه (أو جهازه لو ما ربط)، فيبقى هو نفسه لو غيّر اسمه. */
+const rvId = s => { let a = 2166136261, b = 5381; s = String(s); for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) + c) | 0; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+const myRival = () => rvId(prof.acct || prof.pid);
+const rivalRows = () => Object.keys(prof.rivals).map(k => prof.rivals[k]).sort((a, b) => b.at - a.at || (b.w + b.l + b.t) - (a.w + a.l + a.t)).map(r => ({ name: r.n, w: r.w, l: r.l, t: r.t }));
+/* نسجّل نتيجتي مع كل خصم مرة وحدة بالسباق. final = النتيجة النهائية. قبلها (طالع والباقين يلعبون) نسجّل بس اللي انحسم:
+   اللي خلص نقارنه، واللي لسا يلعب وعدّاني فاز عليّ، واللي لسا وراي ما ندري عنه. */
+function rivalNote(rows, final) {
+  const R = race, m = rows.find(q => q.me);
+  if (!R || !m) return;
+  R.rec = R.rec || {};
+  const me = myRival(), at = Math.floor(Date.now() / 60000); let ch = false;
+  for (const q of rows) {
+    const o = R.st[q.slot], key = o && o.a;
+    if (q.me || R.rec[q.slot] || !key || key === me) continue;
+    const ahead = q.w > m.w || (q.w === m.w && q.k > m.k), eq = q.w === m.w && q.k === m.k;
+    if (!final && !q.o && !ahead) continue;
+    const r = prof.rivals[key] || (prof.rivals[key] = { n: '', w: 0, l: 0, t: 0, at: 0 });
+    if (ahead) r.l++; else if (eq) r.t++; else r.w++;
+    r.n = String(q.name || r.n || '').slice(0, 12); r.at = at; R.rec[q.slot] = 1; ch = true;
+  }
+  if (ch) { prof.rivals = SRD.Cloud.capRivals(SRD.Cloud.rivals(prof.rivals)); save(); pushProfile(); }
+}
+function rivalOf(slot) { const o = race && race.st[slot], r = o && o.a && prof.rivals[o.a]; return r ? { w: r.w, l: r.l, t: r.t } : null; }
 /* ------------------------------------------------------------------ مهام اليوم
    ثلاث مهام تتبدل نص الليل (نفس يوم تحدي اليوم)، وكل وحدة تعطي نقاط أول ما تخلص. تنحسب من أي طور. */
 function questState() {
@@ -167,7 +191,7 @@ function titleVal(t) { let v = 0; try { v = Math.floor(+t.get(prof)) || 0; } cat
 const titleRows = () => D.titles.map(t => ({ id: t.id, name: t.name, desc: t.desc, need: t.need, have: Math.min(t.need, titleVal(t)), open: !!prof.titles[t.id] }));
 function pushProfile() {
   UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, stats: prof.stats, diff: prof.diff, rejoin: sim ? null : rejoinInfo(),
-    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo(), pts: prof.pts, own: prof.own, skin: prof.skin, mate: prof.mate, cloud: cloudInfo(), resume: sim ? null : soloInfo(), quests: questRows() });
+    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo(), pts: prof.pts, own: prof.own, skin: prof.skin, mate: prof.mate, cloud: cloudInfo(), resume: sim ? null : soloInfo(), quests: questRows(), rivals: rivalRows() });
 }
 /* نفحص الإنجازات ونفتح الألقاب الجديدة. وقت اللعب التنبيه قصير عشان ما يغطي الشاشة */
 let bookDirty = false;
@@ -453,7 +477,7 @@ function raceStart(go) {
   race = { id: go.id, room: sim, st: {}, sentAt: -1e9, evalAt: 0, go: null, goAt: 0, goUntil: 0, over: false, frozen: false, done: false, place: 0, rows: null, sum: null, res: null, sig: '' };
   for (const s of go.slots) if (s !== sess.slot) {
     const r = sess.roster.find(q => q.slot === s);
-    race.st[s] = { slot: s, name: r ? r.name : '', hero: r ? r.hero : 'knight', w: 1, hp: 100, k: 0, o: 0, at: t };
+    race.st[s] = { slot: s, name: r ? r.name : '', hero: r ? r.hero : 'knight', w: 1, hp: 100, k: 0, o: 0, at: t, a: r && r.pid ? rvId(r.pid) : '' };
   }
   const room = sim;
   newSim({ mySlot: sess.slot, role: 'solo', seed: go.seed, diff: go.diff, race: true });
@@ -464,6 +488,7 @@ function raceStart(go) {
 }
 function raceExit() {            /* نرجع لمحاكاة الغرفة */
   if (!race) return;
+  if (race.over && !race.done) rivalNote(raceRows(), false);
   if (race.done) { raceEnded.unshift({ id: race.id, rows: race.rows }); raceEnded.length = Math.min(raceEnded.length, 8); }      /* لو رجع متسابق كان ساكت نقول له النتيجة */
   else { const t = now(); for (const k in race.st) { const o = race.st[k]; if (!o.o && t - o.at <= RACE_STALE && sess.roster.some(q => q.slot === o.slot)) raceOn[k] = o.at; } }      /* فيه ناس لسا يتسابقون: الغرفة مشغولة من الحين */
   spec = null;
@@ -515,13 +540,14 @@ function onRace(from, p, fromHost) {
   if (!s) return;
   if (race.done) { if (!p.f) raceEndSend(race.id, race.rows); return; }      /* f = عنده النتيجة النهائية */
   s.w = Math.max(1, p.w | 0); s.hp = Math.max(0, Math.min(100, p.hp | 0)); s.k = Math.max(0, p.k | 0); s.o = p.o ? 1 : 0; s.x = p.x ? 1 : 0; s.at = now();
+  if (typeof p.a === 'string' && /^[a-z0-9]{6,16}$/.test(p.a)) s.a = p.a;
   if (s.o) raceEval();
 }
 function raceSend(t) {
   const R = race, me = sim.me;
   R.sentAt = t;
   sess.send({ rc: 'st', id: R.id, w: R.over ? R.sum.wave : Math.max(1, sim.wave), k: R.over ? R.sum.kills : me.kills | 0,
-    hp: R.over && !R.frozen ? 0 : Math.round(100 * me.hp / Math.max(1, me.maxHp)), o: R.over ? 1 : 0, f: R.done ? 1 : 0 });
+    hp: R.over && !R.frozen ? 0 : Math.round(100 * me.hp / Math.max(1, me.maxHp)), o: R.over ? 1 : 0, f: R.done ? 1 : 0, a: myRival() });
 }
 function raceRows() {
   const R = race, t = now(), me = sim.me;
@@ -557,6 +583,7 @@ function raceDone(rows) {        /* النتيجة النهائية: المرك�
   const R = race, m = rows.find(q => q.me);
   specStop(true);
   R.done = true; R.rows = rows; R.place = racePlace(rows);
+  rivalNote(rows, true);
   R.tie = R.place === 1 && rows.some(q => !q.me && q.w === m.w && q.k === m.k);
   const win = R.place === 1 && !R.tie;
   UI.toast(say(R.tie ? 'raceTie' : win ? 'raceWin' : 'raceEnd'), win ? 'good' : 'info'); Audio.sfx(win ? 'wave_clear' : 'ui_click');
@@ -570,7 +597,7 @@ function racePush(rows) {
   R.sig = sig;
   UI.over({ wave: s.wave, depth: s.depth, diff: s.diff | 0, kills: s.kills, gold: s.gold, time: s.time, best: prof.best.byDiff[s.diff | 0] | 0, isBest: !!(r && r.isBest), canRestart: true,
     rank: null, mates: [], note: R.done ? '' : say('raceWait'), pts: r ? r.pts : 0, ptsAll: prof.pts, mySlot: sess.slot, canWatch: !R.done && R.over && rows.some(q => !q.me && !q.o),
-    race: { done: R.done, place: R.place, tie: !!R.tie, rows: rows.map(q => ({ slot: q.slot, name: q.name, hero: q.hero, wave: q.w, kills: q.k, over: !!q.o || R.done, out: !!q.out, me: !!q.me })) } });
+    race: { done: R.done, place: R.place, tie: !!R.tie, rows: rows.map(q => ({ slot: q.slot, name: q.name, hero: q.hero, wave: q.w, kills: q.k, over: !!q.o || R.done, out: !!q.out, me: !!q.me, h2h: R.done && !q.me ? rivalOf(q.slot) : null })) } });
 }
 function raceTick(t) {
   const R = race;
@@ -582,6 +609,7 @@ function raceTick(t) {
 }
 function leaveRoom() {
   clearTimeout(quickTimer);
+  if (race && sess && !race.done) rivalNote(raceRows(), false);
   raceQuit();
   if (sim && sim.phase !== 'over' && sim.phase !== 'lobby') endRunStats();
   if (sim && solo && soloOwn && !sim.daily) soloDrop();          /* طلع من الجولة بنفسه: انتهت، ما لها «كمّل» */

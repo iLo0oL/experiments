@@ -25,8 +25,17 @@ function pack(p) {
     best: { wave: num(best.wave), byHero: nums(best.byHero), byDiff: (Array.isArray(best.byDiff) ? best.byDiff : []).slice(0, 8).map(num) },
     daily: { day: str(d.day, 8), best: num(d.best), tries: num(d.tries), streak: num(d.streak), last: str(d.last, 8), top: num(d.top) },
     quests: qz(p),
+    rivals: p.rivals == null ? null : rvz(p.rivals),          /* null = نسخة قديمة ما تعرف السجل */
     pref: { name: str(pref.name, 12), hero: str(pref.hero, 20), title: str(pref.title, 30), mate: str(pref.mate, 20), diff: num(pref.diff), skin: nums(pref.skin) },
   };
+}
+/* سجل السباقات: لكل خصم اسمه وكم فزت عليه وكم فاز عليّ وكم تعادلنا، وآخر مرة تسابقنا (بالدقايق) */
+const RIVALS = 30;
+function rvz(x) { return sorted(x, v => { v = obj(v); const r = { n: str(v.n, 12), w: num(v.w), l: num(v.l), t: num(v.t), at: num(v.at) }; return r.w + r.l + r.t ? r : 0; }); }
+function capRivals(o) {          /* نبقي آخر ثلاثين خصم */
+  const ks = Object.keys(o); if (ks.length <= RIVALS) return o;
+  const keep = ks.sort((a, b) => o[b].at - o[a].at || (a < b ? -1 : 1)).slice(0, RIVALS).sort(), r = {};
+  for (const k of keep) r[k] = o[k]; return r;
 }
 /* مهام اليوم: اليوم + تقدم كل مهمة + اللي خلصت (وقيمتها نقاط جائزتها) */
 function qz(x) { const q = obj(obj(x).quests); return { day: str(q.day, 8), p: nums(q.p), d: nums(q.d) }; }
@@ -50,6 +59,15 @@ function merge(L, B, S) {
   const ql = qz(L), qs = qz(S), qb = qz(B); let quests, back = 0;
   if (ql.day === qs.day) { quests = { day: ql.day, p: maxMap(ql.p, qs.p), d: maxMap(ql.d, qs.d) }; for (const k of Object.keys(ql.d)) if (qs.d[k] && !(qb.day === ql.day && qb.d[k])) back += Math.min(ql.d[k], qs.d[k]); }
   else quests = JSON.parse(JSON.stringify(ql.day > qs.day ? ql : qs));
+  /* سجل السباقات: عدادات مثل الإحصائيات. ولو نسخة السيرفر كتبها جهاز قديم ما يعرف السجل، ما نمسح اللي عندي */
+  const lr = rvz(L.rivals), br = rvz(B.rivals), sr = S.rivals == null ? br : rvz(S.rivals); let rivals = {};
+  for (const k of Object.keys(Object.assign({}, sr, lr)).sort()) {
+    const l = lr[k] || {}, b = br[k] || {}, s = sr[k] || {};
+    const la = num(l.at), sa = num(s.at), ln = l.n || '', sn = s.n || '';
+    const r = { n: (la > sa ? ln : sa > la ? sn : ln > sn ? ln : sn) || ln || sn,          /* الاسم من آخر سباق، ولو بنفس الدقيقة قاعدة ثابتة عشان الجهازين يتفقون */ w: add(l.w, b.w, s.w), l: add(l.l, b.l, s.l), t: add(l.t, b.t, s.t), at: Math.max(num(l.at), num(s.at)) };
+    if (r.w + r.l + r.t) rivals[k] = r;
+  }
+  rivals = capRivals(rivals);
   const mine = !first && JSON.stringify(L.pref) !== JSON.stringify(B.pref);      /* غيّرت اختياراتي من آخر مزامنة؟ وأول ربط ناخذ اختيارات الحساب */
   return {
     v: 1,
@@ -61,6 +79,7 @@ function merge(L, B, S) {
     best: { wave: Math.max(L.best.wave, S.best.wave), byHero: maxMap(L.best.byHero, S.best.byHero), byDiff },
     daily,
     quests,
+    rivals,
     pref: JSON.parse(JSON.stringify(mine ? L.pref : S.pref)),
   };
 }
@@ -74,6 +93,7 @@ function apply(p, m) {
   p.best = Object.assign({}, p.best, { wave: m.best.wave, byHero: Object.assign({}, m.best.byHero), byDiff: m.best.byDiff.slice() });
   p.daily = Object.assign({}, p.daily, m.daily);
   { const q = qz(m); p.quests = { day: q.day, p: q.p, d: q.d }; }
+  p.rivals = JSON.parse(JSON.stringify(rvz(m.rivals)));
   if (m.pref.name) p.name = m.pref.name;
   p.hero = m.pref.hero; p.title = m.pref.title; p.mate = m.pref.mate; p.diff = m.pref.diff; p.skin = Object.assign({}, m.pref.skin);
   return p;
@@ -84,5 +104,5 @@ const CODE_RE = /^[A-HJ-NP-Z2-9]{10}$/;
 const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const showCode = c => (c ? c.slice(0, 5) + '-' + c.slice(5) : '');
 
-SRD.Cloud = { pack, merge, apply, same, zero, cleanCode, showCode, CODE_RE };
+SRD.Cloud = { pack, merge, apply, same, zero, cleanCode, showCode, CODE_RE, rivals: rvz, capRivals };
 })();
