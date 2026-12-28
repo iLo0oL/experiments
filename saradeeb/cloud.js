@@ -24,9 +24,12 @@ function pack(p) {
     ach: { boss: num(ach.boss), champ: num(ach.champ), revives: num(ach.revives), falcon: ach.falcon ? 1 : 0, combos: flags(ach.combos) },
     best: { wave: num(best.wave), byHero: nums(best.byHero), byDiff: (Array.isArray(best.byDiff) ? best.byDiff : []).slice(0, 8).map(num) },
     daily: { day: str(d.day, 8), best: num(d.best), tries: num(d.tries), streak: num(d.streak), last: str(d.last, 8), top: num(d.top) },
+    quests: qz(p),
     pref: { name: str(pref.name, 12), hero: str(pref.hero, 20), title: str(pref.title, 30), mate: str(pref.mate, 20), diff: num(pref.diff), skin: nums(pref.skin) },
   };
 }
+/* مهام اليوم: اليوم + تقدم كل مهمة + اللي خلصت (وقيمتها نقاط جائزتها) */
+function qz(x) { const q = obj(obj(x).quests); return { day: str(q.day, 8), p: nums(q.p), d: nums(q.d) }; }
 const zero = () => pack({});
 
 /* L = عندي الحين، B = آخر نسخة زامنتها (null أول مرة)، S = نسخة السيرفر. كلها بشكل pack */
@@ -43,16 +46,21 @@ function merge(L, B, S) {
   else { const n = dl.day > ds.day ? dl : ds; daily.day = n.day; daily.best = n.best; daily.tries = n.tries; }
   if (dl.last === ds.last) { daily.last = dl.last; daily.streak = Math.max(dl.streak, ds.streak); }
   else { const n = dl.last > ds.last ? dl : ds; daily.last = n.last; daily.streak = n.streak; }
+  /* المهام: اليوم الأحدث يغلب، ونفس اليوم ناخذ الأبعد. واللي خلصها الجهازين كل واحد لحاله أخذ جائزتها مرتين، فنرجّع وحدة */
+  const ql = qz(L), qs = qz(S), qb = qz(B); let quests, back = 0;
+  if (ql.day === qs.day) { quests = { day: ql.day, p: maxMap(ql.p, qs.p), d: maxMap(ql.d, qs.d) }; for (const k of Object.keys(ql.d)) if (qs.d[k] && !(qb.day === ql.day && qb.d[k])) back += Math.min(ql.d[k], qs.d[k]); }
+  else quests = JSON.parse(JSON.stringify(ql.day > qs.day ? ql : qs));
   const mine = !first && JSON.stringify(L.pref) !== JSON.stringify(B.pref);      /* غيّرت اختياراتي من آخر مزامنة؟ وأول ربط ناخذ اختيارات الحساب */
   return {
     v: 1,
-    pts: add(L.pts, B.pts, S.pts), own: or(L.own, S.own), titles: or(L.titles, S.titles),
+    pts: Math.max(0, add(L.pts, B.pts, S.pts) - back), own: or(L.own, S.own), titles: or(L.titles, S.titles),
     stats: { runs: add(L.stats.runs, B.stats.runs, S.stats.runs), kills: add(L.stats.kills, B.stats.kills, S.stats.kills), gold: add(L.stats.gold, B.stats.gold, S.stats.gold) },
     book: addMap(L.book, B.book, S.book),
     ach: { boss: add(L.ach.boss, B.ach.boss, S.ach.boss), champ: add(L.ach.champ, B.ach.champ, S.ach.champ), revives: add(L.ach.revives, B.ach.revives, S.ach.revives),
       falcon: L.ach.falcon || S.ach.falcon ? 1 : 0, combos: or(L.ach.combos, S.ach.combos) },
     best: { wave: Math.max(L.best.wave, S.best.wave), byHero: maxMap(L.best.byHero, S.best.byHero), byDiff },
     daily,
+    quests,
     pref: JSON.parse(JSON.stringify(mine ? L.pref : S.pref)),
   };
 }
@@ -65,6 +73,7 @@ function apply(p, m) {
   p.ach = Object.assign({}, p.ach, m.ach, { combos: Object.assign({}, m.ach.combos) });
   p.best = Object.assign({}, p.best, { wave: m.best.wave, byHero: Object.assign({}, m.best.byHero), byDiff: m.best.byDiff.slice() });
   p.daily = Object.assign({}, p.daily, m.daily);
+  { const q = qz(m); p.quests = { day: q.day, p: q.p, d: q.d }; }
   if (m.pref.name) p.name = m.pref.name;
   p.hero = m.pref.hero; p.title = m.pref.title; p.mate = m.pref.mate; p.diff = m.pref.diff; p.skin = Object.assign({}, m.pref.skin);
   return p;

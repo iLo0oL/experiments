@@ -39,6 +39,7 @@ function fixProfile(p) {
   p.diff = Math.max(0, Math.min(D.diffs.length - 1, p.diff | 0));
   p.stats = Object.assign({ runs: 0, kills: 0, gold: 0 }, p.stats);
   p.pts = Math.max(0, Math.floor(+p.pts) || 0);
+  { const q = p.quests && typeof p.quests === 'object' ? p.quests : {}, o = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {}); p.quests = { day: typeof q.day === 'string' ? q.day : '', p: o(q.p), d: o(q.d) }; }
   if (!p.ptsInit) { p.ptsInit = 1; p.pts += (p.best.wave | 0) * 5 + Math.min(100, p.stats.runs | 0) * 2; }      /* هدية مرة وحدة للي لعب قبل النقاط */
   /* كتاب الوحوش {نوع: كم قتلت} + عدادات الإنجازات + الألقاب المفتوحة + اللقب المختار */
   p.daily = Object.assign({ day: '', best: 0, tries: 0, streak: 0, last: '', top: 0 }, p.daily);
@@ -122,11 +123,51 @@ function dailyToday() { const d = prof.daily, k = dayKey(); if (d.day !== k) { d
 /* السلسلة حيّة إذا لعب اليوم أو أمس */
 function dailyInfo() { const d = dailyToday(); return { best: d.best | 0, tries: d.tries | 0, streak: d.last === d.day || d.last === prevDay(d.day) ? d.streak | 0 : 0 }; }
 let dailyDay = '';
+/* ------------------------------------------------------------------ مهام اليوم
+   ثلاث مهام تتبدل نص الليل (نفس يوم تحدي اليوم)، وكل وحدة تعطي نقاط أول ما تخلص. تنحسب من أي طور. */
+function questState() {
+  const k = dayKey(); let q = prof.quests;
+  if (!q || !(q.day >= k)) q = prof.quests = { day: k, p: {}, d: {} };      /* يوم أحدث من ساعتي = جهازي الثاني سابقني، نخليه (وإلا المزامنة تلف على نفسها) */
+  return q;
+}
+function questText(d) {
+  if (d.kind === 'kills') return say('qKills', { n: d.need });
+  if (d.kind === 'type') return say('qType', { n: d.need, name: D.monsters[d.mt].name });
+  if (d.kind === 'boss') return d.need > 1 ? say('qBosses', { n: d.need }) : say('qBoss');
+  if (d.kind === 'champ') return say('qChamp', { n: d.need });
+  if (d.kind === 'run') return say('qRun', { n: d.need });
+  if (d.hero) return say('qHero', { n: d.need, name: D.heroes[d.hero].name });
+  if (d.diff != null) return say('qDiff', { n: d.need, name: D.diffs[d.diff].name });
+  return say(d.daily ? 'qDaily' : 'qWave', { n: d.need });
+}
+function questRows() {
+  const q = questState();
+  return D.questsFor(q.day).map(d => ({ id: d.id, text: questText(d), need: d.need, have: q.d[d.id] ? d.need : Math.min(d.need, q.p[d.id] | 0), r: d.r, done: !!q.d[d.id] }));
+}
+/* v ينجمع للعدّادات، وللموجة وقتلى الجولة ناخذ الأعلى */
+function questHit(kind, v, o) {
+  const q = questState(); let got = false;
+  for (const d of D.questsFor(q.day)) {
+    if (d.kind !== kind || q.d[d.id]) continue;
+    if (kind === 'type' && d.mt !== o) continue;
+    if (kind === 'wave' && ((d.hero && d.hero !== o.hero) || (d.diff != null && o.diff < d.diff) || (d.daily && !o.daily))) continue;
+    const cur = q.p[d.id] | 0, nv = Math.min(d.need, kind === 'wave' || kind === 'run' ? Math.max(cur, v | 0) : cur + (v | 0));
+    if (nv === cur) continue;
+    q.p[d.id] = nv; bookDirty = true;
+    if (nv >= d.need) { q.d[d.id] = d.r; prof.pts += d.r; got = true; UI.toast(say('questDone', { text: questText(d), n: d.r }), 'good'); buzz(40); }
+  }
+  if (got) { bookDirty = false; save(); pushProfile(); }
+}
+function questRun() {
+  if (!sim || !sim.me) return;
+  questHit('wave', sim.wave, { hero: sim.me.hero, diff: sim.diff | 0, daily: !!sim.daily });
+  questHit('run', sim.me.kills);
+}
 function titleVal(t) { let v = 0; try { v = Math.floor(+t.get(prof)) || 0; } catch (e) { v = 0; } return v; }
 const titleRows = () => D.titles.map(t => ({ id: t.id, name: t.name, desc: t.desc, need: t.need, have: Math.min(t.need, titleVal(t)), open: !!prof.titles[t.id] }));
 function pushProfile() {
   UI.profile({ name: prof.name, hero: prof.hero, opts: prof.opts, best: prof.best, stats: prof.stats, diff: prof.diff, rejoin: sim ? null : rejoinInfo(),
-    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo(), pts: prof.pts, own: prof.own, skin: prof.skin, mate: prof.mate, cloud: cloudInfo(), resume: sim ? null : soloInfo() });
+    book: prof.book, titles: titleRows(), title: prof.title, daily: dailyInfo(), pts: prof.pts, own: prof.own, skin: prof.skin, mate: prof.mate, cloud: cloudInfo(), resume: sim ? null : soloInfo(), quests: questRows() });
 }
 /* نفحص الإنجازات ونفتح الألقاب الجديدة. وقت اللعب التنبيه قصير عشان ما يغطي الشاشة */
 let bookDirty = false;
@@ -776,6 +817,7 @@ function onAction(a, p) {
       prof.title = prof.title === p.id ? '' : p.id; save(); pushProfile();
       if (sess) sess.setMe({ tt: D.titleNo(prof.title) });
       break;
+    case 'quests': pushProfile(); UI.quests(); break;
     case 'tutAgain': prof.tips = Object.assign({}, prof.tips, { tutAgain: 1 }); save(); UI.toast(say('tutNext'), 'info'); break;
     case 'tip': if (p.k) { prof.tips = Object.assign({}, prof.tips, { [String(p.k).slice(0, 12)]: 1 }); save(); } break;
     case 'cloudNew': if (!cloudOn()) cloudNew(); break;
@@ -843,6 +885,9 @@ function onFx(list) {
         break;
       }
       case 'kill':
+        if (f.mine) { questHit('kills', 1); questHit('type', 1, f.mtype); }
+        if (f.boss) questHit('boss', 1);          /* الزعيم والنخبة تنحسب لكل اللي بالغرفة */
+        if (f.champ) questHit('champ', 1);
         if (f.mine && D.tips[f.mtype]) {
           prof.book[f.mtype] = (prof.book[f.mtype] | 0) + 1; bookDirty = true;
           if (f.boss) prof.ach.boss++;
@@ -858,6 +903,7 @@ function onFx(list) {
 }
 function phaseChange(ph) {
   if (sim.me && sim.me.falcon && !prof.ach.falcon) { prof.ach.falcon = 1; bookDirty = true; checkTitles(); }
+  questRun();
   if (bookDirty) { bookDirty = false; save(); }
   if (solo && ph === 'intro') soloMark(true);
   if (solo && ph === 'over' && soloOwn && !sim.daily) soloDrop();

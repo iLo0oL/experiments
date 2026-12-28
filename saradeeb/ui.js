@@ -23,7 +23,7 @@ const HERO_FB = {
 };
 const EMOTE_FB = ['تعال!', 'شكراً', 'يلا', 'انتبه'];
 const RARITY = { common: 'عادي', rare: 'نادر', epic: 'أسطوري' };
-const SHEETS = ['shHow', 'shBoard', 'shConfirm', 'shPause', 'shDiff', 'shGear', 'shCloud', 'shIos'];
+const SHEETS = ['shHow', 'shBoard', 'shConfirm', 'shPause', 'shDiff', 'shGear', 'shCloud', 'shIos', 'shQuest'];
 const OPTS = [['sfx', 'الأصوات'], ['shake', 'اهتزاز الشاشة'], ['vibe', 'اهتزاز الجوال'], ['autoAim', 'تصويب تلقائي'], ['autoFire', 'ضرب تلقائي'], ['stickFix', 'دائرة التحريك بالزاوية'], ['full', 'ملء الشاشة']];
 const T = {
   lbWait: 'استنى صاحب الغرفة يبدأ', raceBusy: 'فيه سباق شغّال، استنى يخلص', rcWin: 'فزت بالسباق!', rcTie: 'تعادل!', noName: 'لاعب', rcPlace: 'مركزك بالسباق: ', rcMine: 'خلصت جولتك', rcHd: 'السباق',
@@ -32,7 +32,7 @@ const T = {
   skins: 'الأشكال', gearSkins: 'أشكال {name}', gearHero: 'بطل مقفول', ptsYou: 'نقاطك', skBase: 'الأصلي', skOn: 'لابسه', skHave: 'عندك',
   gearOpen: 'افتح {name}', gearShort: 'ناقصك {n}', gearHint: 'من الموجة الثانية وفوق، كل موجة توصلها تعطيك نقطة، و«صعب» و«جحيم» يعطون أكثر.', locked: 'مقفول',
   ovPts: 'نقاط الجولة:', ovPtsAll: 'معك', stPts: 'نقاطك',
-  full: 'ملء الشاشة', how: 'كيف؟',
+  full: 'ملء الشاشة', how: 'كيف؟', qDone: 'خلصت',
   coMove: 'اسحب بإبهامك على يسار الشاشة عشان تمشي', coMoveFix: 'حرّك الدائرة اللي تحت يسار عشان تمشي', coMoveK: 'امشِ بـ WASD أو الأسهم',
   coAim: 'اسحب بإبهامك على يمين الشاشة عشان تصوّب وتضرب', coAimAuto: 'بطلك يضرب لحاله. اسحب يمين الشاشة لو تبي تصوّب بنفسك', coAimK: 'صوّب بالماوس واضغط عشان تضرب', coAimAutoK: 'بطلك يضرب لحاله. صوّب بالماوس لو تبي تختار',
   coSp: 'قدرتك الخاصة جاهزة: اضغط الزر الذهبي', coSpK: 'قدرتك الخاصة جاهزة: اضغط المسافة',
@@ -295,6 +295,7 @@ function profile(p) {
   if ('diff' in p) pr.diff = diffIx(p.diff);
   if ('rejoin' in p) pr.rejoin = p.rejoin;
   if ('resume' in p) pr.resume = p.resume;
+  if ('quests' in p) { pr.quests = p.quests || []; drawQuests(); }
   if ('daily' in p) pr.daily = p.daily || {};
   if ('book' in p) pr.book = p.book;
   if ('titles' in p) pr.titles = p.titles;
@@ -634,6 +635,21 @@ const fsOk = () => { const r = doc.documentElement; return !!(r.requestFullscree
 const OPT_OK = { vibe: () => typeof navigator.vibrate === 'function' && touchy(), stickFix: touchy, full: fsOk };
 /* سفاري الآيفون ما يسمح بملء الشاشة للمواقع: نشرح للاعب كيف يضيف اللعبة للشاشة الرئيسية (وهناك تفتح بدون شريط المتصفح) */
 const iosWeb = () => { try { const n = navigator; return (/iPhone|iPod|iPad/.test(n.userAgent) || (n.platform === 'MacIntel' && n.maxTouchPoints > 1)) && !fsOk() && n.standalone !== true && !matchMedia('(display-mode: standalone)').matches && !matchMedia('(display-mode: fullscreen)').matches; } catch (e) { return false; } };
+/* مهام اليوم: الزر يقول كم خلصت، والنافذة فيها الثلاث بتقدمها وجائزتها */
+function drawQuests() {
+  const rows = st.prof.quests || []; let done = 0;
+  for (const q of rows) if (q.done) done++;
+  tx(E.qcN, done + '/' + rows.length); cls(E.bQuest, 'done', rows.length > 0 && done === rows.length); hid(E.bQuest, !rows.length);
+  if (E.shQuest.hidden) return;
+  E.qsList.textContent = '';
+  for (const q of rows) {
+    const li = mk('li', q.done ? 'done' : ''), bar = mk('i', 'qb'), fill = mk('i');
+    fill.style.width = Math.round(clamp(num(q.have) / Math.max(1, num(q.need, 1)), 0, 1) * 100) + '%'; bar.appendChild(fill);
+    li.appendChild(mk('span', 'qt', q.text)); li.appendChild(mk('b', 'qr', '+' + num(q.r))); li.appendChild(bar); li.appendChild(mk('b', 'qn', q.done ? T.qDone : num(q.have) + '/' + num(q.need)));
+    E.qsList.appendChild(li);
+  }
+}
+function quests() { hid(E.shQuest, false); drawQuests(); E.shQuest.scrollTop = 0; }
 function openIos() { hid(E.shIos, false); act('tip', { k: 'ios' }); }
 /* مرة وحدة، ولما اللاعب على القائمة وما فيه شي ثاني مفتوح */
 function iosTip() { if (!iosWeb() || st.screen !== 'menu') return false; for (const id of SHEETS) if (!E[id].hidden) return false; openIos(); return true; }
@@ -694,6 +710,7 @@ function sendEmote(i) { closeEmote(); act('emote', { i }); }
 function onEsc() {
   if (!E.shConfirm.hidden) { hid(E.shConfirm, true); sfx('ui_back'); return; }
   if (!E.shIos.hidden) { hid(E.shIos, true); sfx('ui_back'); return; }
+  if (!E.shQuest.hidden) { hid(E.shQuest, true); sfx('ui_back'); return; }
   if (!E.shCloud.hidden) { hid(E.shCloud, true); sfx('ui_back'); return; }
   if (!E.shGear.hidden) { hid(E.shGear, true); sfx('ui_back'); return; }
   if (!E.shDiff.hidden) { hid(E.shDiff, true); sfx('ui_back'); return; }
@@ -1153,6 +1170,7 @@ function setup() {
   E.heroInfo.addEventListener('click', e => { if (e.target.closest('.hsk')) { sfx('ui_click'); openGear('skins', heroId(st.prof.hero)); } });
   E.grList.addEventListener('click', e => { const b = e.target.closest('.gcard'); if (b) gearPick(+b.dataset.n | 0); });
   on('bGearBuy', gearBuy); on('bGearClose', () => hid(E.shGear, true));
+  on('bQuest', () => act('quests')); on('bQuestClose', () => hid(E.shQuest, true));
   on('bIosClose', () => hid(E.shIos, true)); on('bIosCloud', () => { hid(E.shIos, true); openCloud(); });
   on('bCloud', openCloud); on('bCloudClose', () => hid(E.shCloud, true)); on('bCloudNew', () => act('cloudNew')); on('bCloudOff', () => act('cloudOff'));
   on('bCloudCopy', () => { sfx('ui_click'); copyText(SRD.Cloud.showCode((st.prof.cloud || {}).code), T.clCopied); });
@@ -1226,7 +1244,7 @@ const safe = fn => function () { setup(); if (ready) return fn.apply(null, argum
 
 SRD.UI = {
   init, profile: safe(profile), screen: safe(screen), connecting: safe(connecting), lobby: safe(lobby), hud: safe(hud), shop: safe(shop),
-  banner: safe(banner), toast: safe(toast), paused: safe(paused), over: safe(over), board: safe(board), iosTip: safe(iosTip), ask: safe(ask),
+  banner: safe(banner), toast: safe(toast), paused: safe(paused), over: safe(over), board: safe(board), iosTip: safe(iosTip), ask: safe(ask), quests: safe(quests),
   get input() { return poll(); }
 };
 if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', setup); else setup();
