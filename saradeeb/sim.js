@@ -1446,6 +1446,7 @@ sim.setClock = t => {
   if (Math.abs(d) > 0.25) { sim.T = t; if (d > 0.4) frozen = true; } else sim.T += d * 0.15;
 };
 sim.setRole = setRole;
+sim.wantFull = () => { fullDue = true; };          /* متفرج بالسباق يبي الصورة كاملة */
 sim.setRoster = setRoster;
 sim.setRoom = r => { sim.pub = !!(r && r.pub); if (sim.pub && sim.role !== 'guest') begin(); };
 sim.setDiff = d => { d = Math.max(0, Math.min(D.diffs.length - 1, d | 0)); if (sim.role === 'guest' || sim.phase !== 'lobby' || sim.pub || d === sim.diff) return false; sim.diff = d; fullDue = true; return true; };
