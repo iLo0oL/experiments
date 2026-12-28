@@ -381,7 +381,7 @@ const titleName = n => { const t = titles[(n | 0) - 1]; return t ? t.name : ''; 
 const str = {
   wave: 'الموجة {n}', waveSub: 'استعد!', boss: 'زعيم!', bossSub: '{name}',
   clear: 'خلّصتوا الموجة {n}', clearSolo: 'خلّصت الموجة {n}', shop: 'السوق', shopSub: 'اشترِ وتجهّز',
-  shopHint: 'اختر تطويرة وبعدين اضغط جاهز', shopWait: 'ننتظر الباقين…',
+  shopHint: 'اختر تطويرة وبعدين اضغط جاهز', coBuy: 'اضغط على تطويرة عشان تشتريها', coReady: 'تمام! اضغط «جاهز» للموجة الجاية', tutNext: 'الشرح بيطلع معك بجولتك الجاية', shopWait: 'ننتظر الباقين…',
   descend: 'ننزل تحت…', floor: 'الطابق {n}', over: 'طاحوا الكل', overSolo: 'طحت!',
   down: 'طحت! استنى أحد يقوّمك', downSolo: 'طحت!', revived: 'قمت! كمّل', soul: 'روح ثانية! قمت من جديد',
   mateDown: '{name} طاح، قوّمه!', mateUp: '{name} قام',

@@ -482,7 +482,22 @@ const EN = {
   "جولتك مفتوحة بصفحة ثانية": "Your run is open in another tab",
   "ابدأ جديدة": "Start new",
   "لا، رجّعني": "No, go back",
-  "عندك جولة محفوظة واقفة على الموجة {n}. لو بدأت جديدة تروح المحفوظة.": "You have a saved run at wave {n}. Starting a new one discards it."
+  "عندك جولة محفوظة واقفة على الموجة {n}. لو بدأت جديدة تروح المحفوظة.": "You have a saved run at wave {n}. Starting a new one discards it.",
+  "اسحب بإبهامك على يسار الشاشة عشان تمشي": "Drag your thumb on the left side to move",
+  "حرّك الدائرة اللي تحت يسار عشان تمشي": "Use the circle at the bottom left to move",
+  "امشِ بـ WASD أو الأسهم": "Move with WASD or the arrow keys",
+  "اسحب بإبهامك على يمين الشاشة عشان تصوّب وتضرب": "Drag your thumb on the right side to aim and attack",
+  "صوّب بالماوس واضغط عشان تضرب": "Aim with the mouse and click to attack",
+  "قدرتك الخاصة جاهزة: اضغط الزر الذهبي": "Your special is ready: tap the gold button",
+  "قدرتك الخاصة جاهزة: اضغط المسافة": "Your special is ready: press Space",
+  "كل خمس موجات يجي زعيم، وبعده تنزل طابق أعمق": "A boss comes every five waves, then you go one floor deeper",
+  "العلامة الحمراء على الأرض يعني ضربة جاية. اطلع منها!": "A red mark on the ground means a hit is coming. Get out of it!",
+  "اضغط على تطويرة عشان تشتريها": "Tap an upgrade to buy it",
+  "تمام! اضغط «جاهز» للموجة الجاية": "Nice! Press \"Ready\" for the next wave",
+  "الشرح بيطلع معك بجولتك الجاية": "The tutorial will show in your next run",
+  "أعد الشرح": "Replay tutorial",
+  "بطلك يضرب لحاله. اسحب يمين الشاشة لو تبي تصوّب بنفسك": "Your hero attacks on its own. Drag on the right side to aim yourself",
+  "بطلك يضرب لحاله. صوّب بالماوس لو تبي تختار": "Your hero attacks on its own. Aim with the mouse to pick a target"
 };
 const AR = /[\u0600-\u06FF]/, RUN = /[\u0600-\u06FF]+(?:[ \u00A0][\u0600-\u06FF]+)*/g, KEY = 'saradeeb.lang';
 let lang = 'ar';
