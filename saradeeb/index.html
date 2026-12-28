@@ -254,6 +254,8 @@ html[lang=en] .logo{font-size:min(19vw,15vh,104px)}
 .omates b{text-align:center;font:700 22px/1 var(--px);direction:ltr;padding-bottom:2px}
 .omates .hd b{font:700 12px/1 var(--tx);direction:rtl;padding:0}
 .omates li.me span{color:var(--y)}
+.omates li small.hh{grid-column:1/-1;padding:0 0 5px;font:700 12px/1.2 var(--tx);color:var(--g);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rows.plain li.rv b{font:700 14px/1.3 var(--tx);padding-bottom:0;white-space:nowrap;direction:inherit}html[dir=ltr] .rows.plain li.rv span{text-align:left}.rows.plain li.rv.none span{white-space:normal;line-height:1.5;color:var(--g);padding:6px 0}
 .omates b.st{font:700 12px/1 var(--tx);direction:rtl;padding:0;color:var(--y)}
 .omates .rn{display:flex;gap:4px}.omates .rn i{flex:none;font-style:normal}.omates .rn .pn{flex:1;min-width:0;padding:0}
 html[dir=rtl] .omates .pn{text-align:right}html[dir=ltr] .omates .pn{text-align:left}
@@ -543,6 +545,8 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
 .tabs button{min-height:48px;padding:0 6px 3px;border:0;background:var(--k);color:var(--g);font:700 24px/1 var(--px)}
 .tabs button[aria-selected=true]{background:var(--gold);color:var(--k);font-weight:800}
 .tabs.thin button{min-height:36px;font-size:21px}
+#bdMe{grid-template-columns:repeat(4,1fr)}#bdMe button{padding:0 2px 3px;font-size:19px;white-space:nowrap}
+@media (max-width:359px){#bdMe button{font-size:17px}}
 .dfl{display:grid;gap:9px}
 .btn.df{display:grid;grid-template-columns:auto 1fr auto;justify-items:start;align-items:center;gap:10px;min-height:58px;padding:2px 12px 5px;white-space:normal;text-align:start}
 .btn.df b{font:800 28px/1 var(--px)}
@@ -902,6 +906,7 @@ html.touch .t-desk,html:not(.touch) .t-touch{display:none}
           <button type="button" role="tab" data-view="stats" aria-selected="true">أرقامك</button>
           <button type="button" role="tab" data-view="titles" aria-selected="false">ألقابك</button>
           <button type="button" role="tab" data-view="book" aria-selected="false">الوحوش</button>
+          <button type="button" role="tab" data-view="races" aria-selected="false">سباقاتك</button>
         </div>
         <ol class="rows" id="bdRows" hidden></ol>
         <p id="bdState" role="status">نجيب الأسماء…</p>
