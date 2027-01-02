@@ -79,11 +79,11 @@ function create(o) {
     let mv = null;
     if (me.down) { if (dHu > 10) mv = toward(me, hu.x, hu.y); return go(out, mv, me); }       /* طايح: يزحف صوبك عشان تقوّمه */
     /* أقرب وحش، وكم وحش لاصق */
-    let near = null, nd = 1e9, close = 0, boss = false;
+    let near = null, nd = 1e9, close = 0, boss = false; const guards = s.monsters.some(q => q.guard && !q.dead);
     for (const m of s.monsters) {
       if (m.type === 'pot' || m.dead || m.st === 'spawn') continue;
       const d = hyp(m.x - me.x, m.y - me.y) - (m.r || 6);
-      if (d < nd) { nd = d; near = m; }
+      if (d < nd && !(m.shield && guards)) { nd = d; near = m; }          /* الزعيم بدرعه: الحراس أول */
       if (d < 40) { close++; if (m.boss) boss = true; }
     }
     if (s.lt - sideAt > 2.2) { side = -side; sideAt = s.lt; }

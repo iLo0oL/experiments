@@ -73,7 +73,7 @@ let soloOwn = false, soloFreeFn = null, soloTok = 0, soloKeep = false, soloAt = 
 function soloLoad() {
   try {
     const c = JSON.parse(localStorage.getItem(SOLO_KEY) || 'null');
-    if (!c || c.v !== D.VER || !(Date.now() - c.t < 7 * 864e5) || !c.run || !(c.run.wave >= 1) || !heroOpen(c.hero)) return null;
+    if (!c || (c.v !== D.VER && c.v !== 'srd1-7') || !(Date.now() - c.t < 7 * 864e5) || !c.run || !(c.run.wave >= 1) || !heroOpen(c.hero)) return null;
     return c;
   } catch (e) { return null; }
 }
@@ -942,7 +942,7 @@ function onFx(list) {
   for (const f of list) {
     switch (f.type) {
       case 'wave':
-        if (f.boss) { const b = D.monsters[D.bossIds[((f.n / 5 - 1) | 0) % D.bossIds.length]]; UI.banner(say('boss'), say('bossSub', { name: b ? b.name : '' }), 'boss'); buzz(180); }
+        if (f.boss) { const b = D.monsters[D.bossIds[((f.n / 5 - 1) | 0) % D.bossIds.length]], gr = f.n % D.rules.greatEvery === 0; UI.banner(say(gr ? 'great' : 'boss'), say('bossSub', { name: b ? (gr && b.gname) || b.name : '' }), 'boss'); buzz(gr ? 320 : 180); }
         else UI.banner(say('wave', { n: f.n }), say('waveSub'), 'wave');
         break;
       case 'clear': UI.banner(say(solo || race ? 'clearSolo' : 'clear', { n: f.n }), '', 'good'); break;
@@ -967,7 +967,12 @@ function onFx(list) {
         if (D.tips[f.mtype] && !(f.mtype in prof.book)) { prof.book[f.mtype] = 0; bookDirty = true; checkTitles(); }
         break;
       }
-      case 'bossphase': { const m = D.monsters[f.id]; if (m) UI.toast(say('bossPhase', { name: m.name }), 'bad'); break; }
+      case 'bossphase': { const m = D.monsters[f.id]; if (!m) break;
+        if (f.k === 1) { UI.toast(say('greatShield'), 'bad'); buzz(120); }
+        else if (f.k === 3) UI.toast(say('greatBreak'), 'good');
+        else if (f.k === 2) { UI.banner(say('greatRise'), say('bossSub', { name: m.gname || m.name }), 'boss'); buzz(320); }
+        else UI.toast(say('bossPhase', { name: m.name }), 'bad');
+        break; }
       case 'champ': {
         const k = sim.run * 1000 + sim.wave; if (k === champAt) break; champAt = k;
         const m = D.monsters[f.mtype], c = D.champs[f.kind] || D.champs[0];
@@ -1013,7 +1018,7 @@ function pushHud() {
   hud.watch = spec ? { name: spec.name, ready: !!wh, shop: !!wh && S.phase === 'shop', more: specList().length > 1 } : null;
   hud.spCd = me.stats.spCd > 0 ? me.spT / me.stats.spCd : 0; hud.spName = D.heroes[me.hero].sp.name;
   hud.down = !spec && me.down; hud.reviveP = me.reviveP;
-  hud.boss = b ? { name: D.monsters[b.type].name, hp: b.hp, maxHp: b.maxHp } : null;
+  hud.boss = b ? { name: (b.great && D.monsters[b.type].gname) || D.monsters[b.type].name, hp: b.hp, maxHp: b.maxHp, great: !!b.great, shield: !!b.shield, life2: !!b.life2 } : null;
   hud.mates.length = 0; hud.race = !!race; hud.solo = solo;
   if (race) {            /* بالسباق: خصومك، كل واحد بموجته وصحته */
     for (const q of raceRows().sort((x, y) => x.slot - y.slot)) if (!q.me && !(spec && q.slot === spec.slot)) hud.mates.push({ slot: q.slot, name: q.name, hp: q.o ? 0 : q.hp, maxHp: 100, down: !!q.o && !q.out, conn: !q.out, tag: say(q.o ? 'raceTagOut' : 'raceTag', { n: q.w }) });

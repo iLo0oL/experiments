@@ -525,7 +525,15 @@ const EN = {
   "فاز": "Them",
   "تعادل": "Tied",
   "سباقاتك": "Races",
-  "ما سابقت أحد للحين. سوّ غرفة مع صاحبك واضغط «سباق».": "You haven't raced anyone yet. Make a room with a friend and press “Race”."
+  "ما سابقت أحد للحين. سوّ غرفة مع صاحبك واضغط «سباق».": "You haven't raced anyone yet. Make a room with a friend and press “Race”.",
+  "الفرعون الأعظم": "Great Pharaoh",
+  "حارس السراديب الأعظم": "Great Dungeon Keeper",
+  "مارد الثلج الأعظم": "Great Frost Giant",
+  "عين الهاوية العظمى": "Great Eye of the Abyss",
+  "زعيم أعظم!": "Great boss!",
+  "درع! اقتلوا الحراس عشان ينكسر": "Shield! Kill the guards to break it",
+  "انكسر الدرع! اضربوه": "Shield broken! Hit it now",
+  "قام من جديد!": "Risen again!"
 };
 const AR = /[\u0600-\u06FF]/, RUN = /[\u0600-\u06FF]+(?:[ \u00A0][\u0600-\u06FF]+)*/g, KEY = 'saradeeb.lang';
 let lang = 'ar';

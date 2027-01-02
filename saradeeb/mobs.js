@@ -12,7 +12,7 @@
      hx.field(slot) → Uint16Array      hx.fx(obj)
 
    الحقول اللي يملكها هذا الملف على الوحش: cd, tgt, tgtT, think, direct, gx, gy, los, losT, t1, act, lane,
-   blinkCd, bt[], gcd, ringT, stream, enr, tele, strafe. */
+   blinkCd, bt[], gcd, ringT, stream, rain, enr, tele, strafe. */
 (() => {
 const SRD = (globalThis.SRD = globalThis.SRD || {});
 const W = SRD.World, D = SRD.Data;
@@ -370,6 +370,9 @@ function doMove(hx, m, mv, t) {
       }
       return true;
     }
+    case 'meteors':                  /* وابل نيازك (الزعيم الأعظم): كل شوي نيزك على مكان كل بطل، وواحد جنب بطل عشوائي */
+      m.rain = { mv, left: mv.n + (m.flags & 8192 ? mv.more : 0), next: T, dmg: Math.round(m.d.dmg * mv.dmgK * m.dmgMul) };
+      return true;
     case 'triple':
       if (d > (mv.range || 240) || !W.los(hx.sim.map, m.x, m.y, t.x, t.y)) return false;
       atkProj(hx, m, t, mv, dmg);
@@ -378,12 +381,22 @@ function doMove(hx, m, mv, t) {
   return false;
 }
 function boss(hx, m, dt, t, can) {
-  const sc = m.d.script, T = hx.sim.T;
+  const sc = m.d.script, T = hx.sim.T, moves = m.great ? (sc.gmoves || (sc.gmoves = sc.moves.concat([D.rules.greatMove]))) : sc.moves;
   for (let i = 0; i < sc.once.length; i++) {
     const o = sc.once[i], bit = 2 << i;
     if (!(m.flags & bit) && m.hp <= m.maxHp * o.at) { m.flags |= bit; doOnce(hx, m, o); }
   }
-  if (!m.bt) { m.bt = sc.moves.map(mv => T + (mv.first || mv.cd)); m.gcd = 0; }
+  if (!m.bt) { m.bt = moves.map(mv => T + (mv.first || mv.cd)); m.gcd = 0; }
+  if (m.rain) {
+    const s = m.rain, mv = s.mv, ts = hx.targets;
+    if (s.left <= 0 || !ts.length) m.rain = null;
+    else if (T >= s.next) {
+      for (let i = 0; i < ts.length; i++) hx.attack(m, 1, ts[i].x, ts[i].y, mv.windup, s.dmg, mv.r);
+      const h = ts[(hx.rnd() * ts.length) | 0], ang = hx.rnd() * 6.283, dist = 26 + hx.rnd() * 22;
+      hx.attack(m, 1, h.x + Math.cos(ang) * dist, h.y + Math.sin(ang) * dist, mv.windup + 0.15, s.dmg, mv.r);
+      s.left--; s.next = T + mv.step;
+    }
+  }
   if (m.stream) {
     const s = m.stream;
     if (T >= s.end) m.stream = null;
@@ -397,9 +410,9 @@ function boss(hx, m, dt, t, can) {
   if (m.st !== 'walk') return;
   const cdMul = m.enr ? m.enr.cd : 1;
   if (can && T >= m.gcd) {
-    for (let i = 0; i < sc.moves.length; i++) {
+    for (let i = 0; i < moves.length; i++) {
       if (T < m.bt[i]) continue;
-      const mv = sc.moves[i];
+      const mv = moves[i];
       if (doMove(hx, m, mv, t)) { m.bt[i] = T + mv.cd * cdMul; m.gcd = T + 0.6; break; }
       m.bt[i] = T + 0.7;
     }
@@ -416,15 +429,16 @@ function boss(hx, m, dt, t, can) {
 function init(hx, m) {
   m.cd = 0.4 + hx.rnd() * 0.5; m.tgt = -1; m.tgtT = 0; m.think = 0; m.direct = true; m.gx = m.x; m.gy = m.y;
   m.los = false; m.losT = 0; m.t1 = 0; m.act = ''; m.lane = null; m.blinkCd = 1.5; m.bt = null; m.gcd = 0;
-  m.ringT = -99; m.stream = null; m.enr = null; m.tele = null; m.strafe = (m.id & 1) ? 1 : -1;
+  m.ringT = -99; m.stream = null; m.rain = null; m.enr = null; m.tele = null; m.strafe = (m.id & 1) ? 1 : -1;
   m.kx = 0; m.ky = 0;
   const sc = m.d.script;
   if (sc) for (let i = 0; i < sc.once.length; i++) if ((m.flags & (2 << i)) && sc.once[i].k === 'enrage') m.enr = sc.once[i];
+  if (m.boss && (m.flags & 8192)) m.enr = D.rules.greatEnr;          /* الزعيم الأعظم بحياته الثانية */
 }
 /* إلغاء تجهيز ضربة (بعد توقف الهوست أو استلام هوست جديد) */
 function cancel(m, rest) {
   if (m.st === 'wind' || m.st === 'atk') setSt(m, 'walk');
-  m.lane = null; m.tele = null; m.stream = null; m.act = '';
+  m.lane = null; m.tele = null; m.stream = null; m.rain = null; m.act = '';
   if (m.cd < rest) m.cd = rest;
   if (m.bt) for (let i = 0; i < m.bt.length; i++) m.bt[i] += rest;
 }

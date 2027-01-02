@@ -335,15 +335,21 @@ function drawMonster(g, a, tr) {
   let al = 1, lift = 0;
   if (m.st === 'spawn') al = clamp(num(m.stT, 0) / (m.spawnDur || 0.6), 0.05, 1);
   if (m.fly) lift = 4 + Math.round(Math.sin(tr * 6 + (m.id | 0)) * 1.5);
-  const big = m.champ ? num(m.size, 1.35) : 1;
-  if (m.elite || m.champ) { const au = info('fx_aura'); if (au) drawC(g, 'fx_aura', Math.floor(tr * 6) % au.n, x, a.yy + r - 3, 0, m.champ ? 2 : r > 8 ? 2 : 1, al); }
+  const big = m.champ ? num(m.size, 1.35) : m.great ? num(m.size, 1.25) : 1;
+  if (m.elite || m.champ || m.great) { const au = info('fx_aura'); if (au) drawC(g, 'fx_aura', Math.floor(tr * 6) % au.n, x, a.yy + r - 3, 0, m.champ || m.great ? 2 : r > 8 ? 2 : 1, al); }
   const o = ro(); o.flip = m.face < 0; o.flash = m.flashT > (m.boss ? 0.06 : 0.035); o.alpha = al;
-  if (m.champ) o.outline = CHAMP_COL; else if (m.elite) o.outline = '#feae34';
+  if (m.champ) o.outline = CHAMP_COL; else if (m.life2) o.outline = '#ff4d5a'; else if (m.great) o.outline = '#ffd23e'; else if (m.guard) o.outline = '#2ce8f5'; else if (m.elite) o.outline = '#feae34';
   if (s && big !== 1) {            /* النخبة أكبر: نكبّر حول نقطة الأرض عشان الرجلين تبقى مكانها */
     g.save(); g.translate(Math.round(x), Math.round(a.yy + r - lift)); g.scale(big, big);
     drawB(g, name, frame, 0, 0, o); g.restore();
   } else if (s) drawB(g, name, frame, x, a.yy + r - lift, o); else Art.draw(g, name, 0, x, a.yy + r, o);
   a.h = Math.round((s ? s.h : 16) * big) + lift;
+  if (m.shield) {            /* درع الزعيم الأعظم: فقاعة حوله */
+    const hh = Math.round((s ? s.h : 16) * big), rr = Math.max(Math.round(r * big), hh >> 1) + 5 + Math.round(Math.sin(tr * 5) * 1.5), cx = Math.round(x), cy = Math.round(a.yy + r - lift - hh / 2);
+    g.globalAlpha = 0.16; g.fillStyle = '#2ce8f5'; g.beginPath(); g.arc(cx, cy, rr, 0, TAU); g.fill();
+    g.globalAlpha = 0.55 + 0.35 * Math.sin(tr * 9); g.lineWidth = 2; g.strokeStyle = '#2ce8f5'; g.beginPath(); g.arc(cx, cy, rr, 0, TAU); g.stroke();
+    g.globalAlpha = 1; g.lineWidth = 1;
+  }
 }
 /* اسم رسمة الشكل (knight_s1 ...) مع رجوع للأصلي إذا الشكل مو موجود */
 const skinNames = new Map();
@@ -555,7 +561,9 @@ function fx(list) {
         break;
       case 'wave': flashA = f.boss ? 0.5 : 0.28; flashCol = f.boss ? '#ff3040' : '#ffffff'; break;
       case 'clear': flashA = 0.16; flashCol = '#fee761'; break;
-      case 'bossphase': ringFx(x, y, 10, 80, 0, 0.7); ringFx(x, y, 4, 54, 1, 0.5); burst(x, y, 22, '#ff4d5a', 150, 0.7, 0, 2); addShake(5); break;
+      case 'block': ringFx(x, y, 8, 24, 2, 0.25); break;
+      case 'bossphase': if (f.k === 1 || f.k === 3) { ringFx(x, y, 8, 64, 2, 0.6); burst(x, y, 18, '#2ce8f5', 130, 0.6, 0, 2); addShake(3); break; }
+        ringFx(x, y, 10, 80, 0, 0.7); ringFx(x, y, 4, 54, 1, 0.5); burst(x, y, 22, '#ff4d5a', 150, 0.7, 0, 2); addShake(5); break;
       default: break;
     }
   }
