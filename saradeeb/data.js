@@ -4,7 +4,7 @@
 (() => {
 const SRD = (globalThis.SRD = globalThis.SRD || {});
 
-const VER = 'srd1-7';
+const VER = 'srd1-8';
 
 /* ------------------------------------------------------------------ الأبطال */
 const heroIds = ['knight', 'archer', 'mage', 'healer', 'brave'];
@@ -118,7 +118,7 @@ const monsters = {
         { at: 0.3, k: 'summon', type: 'scarab', count: 4, perN: 2 }
       ]
     } },
-  pharaoh: { name: 'الفرعون', sprite: 'pharaoh', r: 12, hp: 1800, speed: 30, dmg: 22, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true,
+  pharaoh: { name: 'الفرعون', gname: 'الفرعون الأعظم', sprite: 'pharaoh', r: 12, hp: 1800, speed: 30, dmg: 22, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true,
     attack: { kind: 'arc', windup: 0.6, range: 40, half: 1.0, trig: 32, cd: 1.8 },
     script: {
       moves: [
@@ -139,7 +139,7 @@ const monsters = {
       ],
       once: [{ at: 0.35, k: 'enrage', speed: 1.25, cd: 0.75 }]
     } },
-  golem: { name: 'حارس السراديب', sprite: 'golem', r: 15, hp: 4200, speed: 26, dmg: 28, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true,
+  golem: { name: 'حارس السراديب', gname: 'حارس السراديب الأعظم', sprite: 'golem', r: 15, hp: 4200, speed: 26, dmg: 28, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true,
     attack: { kind: 'circle', windup: 0.7, r: 36, trig: 26, cd: 2.0 },
     script: {
       moves: [
@@ -167,7 +167,7 @@ const monsters = {
         { at: 0.25, k: 'enrage', speed: 1.3, cd: 0.75 }
       ]
     } },
-  frost: { name: 'مارد الثلج', sprite: 'frost', r: 14, hp: 11000, speed: 30, dmg: 34, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true, tier: 1,
+  frost: { name: 'مارد الثلج', gname: 'مارد الثلج الأعظم', sprite: 'frost', r: 14, hp: 11000, speed: 30, dmg: 34, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true, tier: 1,
     attack: { kind: 'circle', windup: 0.7, r: 38, trig: 27, cd: 2.0 },
     script: {
       moves: [
@@ -195,7 +195,7 @@ const monsters = {
         { at: 0.35, k: 'enrage', speed: 1.35, cd: 0.7 }
       ]
     } },
-  voideye: { name: 'عين الهاوية', sprite: 'voideye', r: 14, hp: 25000, speed: 36, dmg: 44, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true, tier: 1, fly: true,
+  voideye: { name: 'عين الهاوية', gname: 'عين الهاوية العظمى', sprite: 'voideye', r: 14, hp: 25000, speed: 36, dmg: 44, gold: 0, cost: 0, minWave: 99, ai: 'boss', boss: true, tier: 1, fly: true,
     attack: { kind: 'circle', windup: 0.6, r: 40, trig: 26, cd: 1.8 },
     script: {
       moves: [
@@ -282,6 +282,12 @@ const rules = {
   groupEvery: 2.5, spawnTele: 0.7, spawnFar: 110,
   hpWave: 0.085, dmgWave: 0.04, spdWave: 0.012, spdMax: 0.3, hpPerN: 0.2, lateFrom: 20, late: 0.18,
   bossHpPow: 0.9, bossCycleHp: 5, bossCycleDmg: 0.6,
+  /* الزعيم الأعظم: زعيم كل عشر موجات. أكبر وأقوى من اللي قبله، وله ثلاث قدرات:
+     درع مرتين (ما ينضرب لين يموتون حراسه، أو تخلص المهلة)، وابل نيازك يلحق الأبطال، وحياة ثانية يقوم فيها أسرع وأقوى */
+  greatEvery: 10, greatHp: 1.25, greatDmg: 1.15, greatSize: 1.25, greatR: 1.2, greatPile: 2,
+  greatShield: [0.7, 0.35], greatShieldMax: 14, greatGuards: n => 2 + n, greatGuard: w => (w >= 30 ? 'guard' : w >= 20 ? 'mummy' : 'skel'),
+  greatLife: 0.45, greatLifeDmg: 1.2, greatHold: 1.5, greatEnr: { speed: 1.25, cd: 0.75 },
+  greatMove: { k: 'meteors', cd: 11, first: 6, windup: 0.85, n: 5, more: 2, step: 0.55, r: 20, dmgK: 0.8 },
   eliteFrom: 6, eliteHp: 2.6, eliteDmg: 1.3, eliteGold: 2, eliteCost: 2.2,
   champFrom: 3, champHp: 4, champDmg: 1.35, champPile: 0.4,
   falconCd: 1.3, falconDps: 0.3, falconR: 130, falconDive: 0.36,
@@ -407,7 +413,7 @@ const str = {
   offlineSolo: 'ما فيه نت، خلّنا نلعب لحالك', notfound: 'ما لقينا الغرفة', full: 'الغرفة مليانة',
   ver: 'حدّث الصفحة، فيه نسخة جديدة', timeout: 'ما قدرنا نتصل، جرّب مرة ثانية',
   afk: 'وينك؟ حرّك عشان تكمّل', afkKick: 'طلّعناك عشانك مو موجود', catchUp: 'عطيناك {n} ذهب تلحق فيها الربع',
-  restored: 'رجّعنا لك تطويراتك', soloBusy: 'جولتك مفتوحة بصفحة ثانية', soloNew: 'عندك جولة محفوظة واقفة على الموجة {n}. لو بدأت جديدة تروح المحفوظة.', soloNewYes: 'ابدأ جديدة', soloNewNo: 'لا، رجّعني', seen: 'وحش جديد: {name}', bossPhase: '{name} عصّب!', bossDead: 'طاح {name}!',
+  restored: 'رجّعنا لك تطويراتك', soloBusy: 'جولتك مفتوحة بصفحة ثانية', soloNew: 'عندك جولة محفوظة واقفة على الموجة {n}. لو بدأت جديدة تروح المحفوظة.', soloNewYes: 'ابدأ جديدة', soloNewNo: 'لا، رجّعني', seen: 'وحش جديد: {name}', bossPhase: '{name} عصّب!', great: 'زعيم أعظم!', greatShield: 'درع! اقتلوا الحراس عشان ينكسر', greatBreak: 'انكسر الدرع! اضربوه', greatRise: 'قام من جديد!', bossDead: 'طاح {name}!',
   champ: '{kind}: {name}! اقتلوها وخذوا جائزتها', champSolo: '{kind}: {name}! اقتلها وخذ جائزتها', champDead: 'طاحت النخبة! خذ الجائزة',
   diffSet: 'الصعوبة: {name}', combo: 'تركيبة! {name}: {desc}',
   comboDone: 'تكمّل تركيبة «{name}»', comboPair: 'تتركب مع «{name}»', eventTook: 'تم',

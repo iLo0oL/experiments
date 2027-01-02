@@ -779,7 +779,7 @@ function hud(h) {
   /* الزعيم */
   const boss = h.boss && typeof h.boss === 'object' ? h.boss : null;
   hid(E.bossBar, !boss); cls(E.ui, 'hasboss', !!boss);
-  if (boss) { tx(E.bossName, boss.name || ''); sty(E.bossFill, 'width', Math.round(clamp(num(boss.hp) / Math.max(1, num(boss.maxHp, 1)), 0, 1) * 100) + '%'); }
+  if (boss) { cls(E.bossBar, 'great', !!boss.great); cls(E.bossBar, 'shield', !!boss.shield); cls(E.bossBar, 'life2', !!boss.life2); tx(E.bossName, boss.name || ''); sty(E.bossFill, 'width', Math.round(clamp(num(boss.hp) / Math.max(1, num(boss.maxHp, 1)), 0, 1) * 100) + '%'); }
   /* الاتصال */
   const net = h.net === 'lag' || h.net === 'reconnecting' ? h.net : '';
   hid(E.netBadge, !net); if (net) tx(E.netBadge, net === 'lag' ? say('lag', T.lag) : say('reconnecting', T.recon));

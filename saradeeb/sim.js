@@ -192,6 +192,7 @@ function doEmote(i) {
 
 /* ================================================================ ضرباتي على الوحوش */
 function claim(m, dmg, flags) {
+  if (m.shield || sim.lt < (m.holdL || 0)) { if (sim.lt - (m.blockT || -9) > 0.3) { m.blockT = sim.lt; sim.fx.push({ type: 'block', x: m.x, y: m.y }); } return 0; }      /* درع الزعيم الأعظم */
   dmg = Math.max(1, Math.round(dmg));
   if (sim.role === 'guest') {
     let c = claims.get(m.id);
@@ -234,7 +235,7 @@ function strike(m, base, o) {
 /* موت وحش (يشتغل عند الكل): مؤثرات + حساب قتلاتي + انفجار التطويرة */
 function onDeath(m, slot) {
   if (m.type === 'pot') sim.fx.push({ type: 'potbreak', x: m.x, y: m.y, v: m.v | 0 });
-  else sim.fx.push({ type: 'kill', x: m.x, y: m.y, mtype: m.type, boss: !!m.boss, champ: !!m.champ, mine: slot === sim.mySlot });
+  else sim.fx.push({ type: 'kill', x: m.x, y: m.y, mtype: m.type, boss: !!m.boss, champ: !!m.champ, great: !!m.great, mine: slot === sim.mySlot });
   if (slot !== sim.mySlot || m.type === 'pot') return;
   const h = sim.me; h.kills++;
   if (up('boom')) {
@@ -259,6 +260,7 @@ function findTarget() {
     if (!W.los(sim.map, h.x, h.y, m.x, m.y)) continue;
     if (m.type === 'pot') { if (d < ps) { ps = d; pot = m; } continue; }
     let s = d;
+    if (m.shield) s += 300;          /* الزعيم بدرعه آخر واحد نصوّب عليه */
     if (m.type === 'shaman' || (m.type === 'bomber' && m.st === 'wind')) s -= 60;
     if (m.id === my.tgt) s -= 8;
     if (s < bs) { bs = s; best = m; }
@@ -636,12 +638,16 @@ function setupMon(m) {
   const ch = (m.flags & 64) && !m.boss ? D.champs[(m.flags >> 7) & 3] || D.champs[0] : null;
   m.champ = ch ? 1 + ((m.flags >> 7) & 3) : 0; m.size = ch ? ch.size : 1;
   if (ch && ch.size > 1.5) { m.r = Math.round(d.r * 1.3); m.cr = Math.min(m.r, 8); }
+  /* الزعيم الأعظم: 512 أعظم · 1024 درعه شغّال · 2048 و4096 الدرع الأول والثاني صاروا · 8192 قام بحياته الثانية. و16384 على حارس الدرع */
+  m.great = m.boss && !!(m.flags & 512); m.shield = m.great && !!(m.flags & 1024); m.life2 = m.great && !!(m.flags & 8192); m.guard = !m.boss && !!(m.flags & 16384);
+  if (m.great) { m.size = R.greatSize; m.r = Math.round(d.r * R.greatR); }
   const w = Math.max(1, sim.wave), wl = Math.min(w, R.lateFrom), late = w > R.lateFrom ? 1 + R.late * (w - R.lateFrom) : 1;
   if (m.boss) {
     /* كل لفة على الزعماء الثمانية تساوي دورتين من الحساب القديم. زعماء الأعماق (tier 1) أرقامهم الأساسية أصلاً بقوة الدورة الثانية */
     const lap = Math.max(0, Math.floor((w / 5 - 1) / D.bossIds.length)), tier = d.tier | 0, cyc = lap * 2 + tier;
     m.dmgMul = (1 + R.bossCycleDmg * cyc) / (1 + R.bossCycleDmg * tier) * df.dmg;
     m.hpMul = Math.pow(sim.n, R.bossHpPow) * (1 + R.bossCycleHp * cyc) / (1 + R.bossCycleHp * tier) * df.hp;
+    if (m.great) { m.hpMul *= R.greatHp; m.dmgMul *= R.greatDmg * (m.life2 ? R.greatLifeDmg : 1); }
   } else if (d.ai === 'none') { m.dmgMul = 1; m.hpMul = 1; }
   else {
     m.dmgMul = (1 + R.dmgWave * (wl - 1)) * late * (m.elite ? R.eliteDmg : 1) * df.dmg * (ch ? R.champDmg * ch.dmg : 1);
@@ -655,6 +661,8 @@ function addMonster(type, x, y, o) {
     flags: 0, slowT: 0, hasteT: 0, hasteMul: 1, spawnDur: R.spawnTele, dead: false, born: sim.T, kx: 0, ky: 0 };
   if (o && o.elite) m.flags |= 1;
   if (o && o.summon) m.flags |= 32;
+  if (o && o.great) m.flags |= 512;
+  if (o && o.guard) m.flags |= 16384;
   if (o && o.champ > 0) m.flags |= 64 | (((o.champ - 1) & 3) << 7);
   setupMon(m);
   if (m.champ) sim.fx.push({ type: 'champ', mtype: m.type, kind: m.champ - 1 });
@@ -683,15 +691,48 @@ function dropGold(x, y, v) {
   v = Math.floor(v); if (v < 1) return;
   addDrop(v >= 10 ? 'gem' : 'coin', x + (hrnd() - 0.5) * 10, y + (hrnd() - 0.5) * 10, v);
 }
+/* ---- الزعيم الأعظم */
+function bossEv(m, k) { sim.fx.push({ type: 'bossphase', id: m.type, x: m.x, y: m.y, k }); outEv.push([26, MID.indexOf(m.type), k]); }
+function greatShield(m) {          /* عتبة صحة ← درع وحراس */
+  const th = R.greatShield, i = !(m.flags & 2048) && m.hp <= m.maxHp * th[0] ? 0 : !(m.flags & 4096) && m.hp <= m.maxHp * th[1] ? 1 : -1;
+  if (i < 0) return;
+  m.flags |= 1024 | 2048 | (i ? 4096 : 0); setupMon(m);
+  m.shieldEnd = sim.T + R.greatShieldMax;
+  const type = R.greatGuard(sim.wave), n = R.greatGuards(sim.n), a0 = hrnd() * 6.283;
+  for (let k = 0; k < n; k++) {
+    let x = m.x, y = m.y;
+    for (let t = 0; t < 6; t++) {
+      const a = a0 + k / n * 6.283 + t * 0.5, ds = m.r + 26 + t * 6, nx = m.x + Math.cos(a) * ds, ny = m.y + Math.sin(a) * ds;
+      if (W.free(sim.map, nx, ny, 8, 1)) { x = nx; y = ny; break; }
+    }
+    addMonster(type, x, y, { summon: true, guard: true, quick: true });
+  }
+  bossEv(m, 1);
+}
+function greatTick(m) {            /* الدرع ينكسر لما يموتون الحراس، أو بعد مهلة عشان ما تعلق الجولة */
+  if (!(m.shieldEnd > 0)) m.shieldEnd = sim.T + 6;
+  if (sim.T < m.shieldEnd && sim.monsters.some(q => q.guard && !q.dead)) return;
+  m.flags &= ~1024; setupMon(m); bossEv(m, 3);
+}
+function greatRise(m) {            /* الحياة الثانية: يقوم بجزء من صحته، أسرع وضربته أقوى، ومعه موجة صدمة حوله */
+  m.flags = (m.flags | 8192 | 2048 | 4096) & ~1024; setupMon(m);
+  m.hp = Math.max(1, Math.round(m.maxHp * R.greatLife)); m.holdT = sim.T + R.greatHold; m.holdL = sim.lt + R.greatHold;
+  Mobs.cancel(m, 0); Mobs.init(hx, m);
+  for (const q of sim.monsters.slice()) if (q.guard) kill(q, -1, true);
+  hx.attack(m, 1, m.x, m.y, 1.0, m.dmg, m.r + 44);
+  bossEv(m, 2);
+}
 function hostHit(m, dmg, flags, slot) {
   if (m.dead) return;
+  if (m.shield || sim.T < (m.holdT || 0)) return;          /* بدرعه، أو لحظة قيامه */
   m.hp -= dmg; m.flashT = 0.1;
   if (flags & 4) m.slowT = 1.5;
   if ((flags & 8) && !m.boss && m.d.ai !== 'none' && m.st !== 'atk' && m.st !== 'spawn') {
     const p = sim.players[slot];
     if (p) { const dx = m.x - p.x, dy = m.y - p.y, d = hyp(dx, dy) || 1; m.kx = dx / d * 80; m.ky = dy / d * 80; }
   }
-  if (m.hp <= 0) kill(m, slot);
+  if (m.hp <= 0) { if (m.great && !m.life2) greatRise(m); else kill(m, slot); }
+  else if (m.great && !m.life2) greatShield(m);
 }
 function kill(m, slot, quiet) {
   if (m.dead) return;
@@ -703,7 +744,7 @@ function kill(m, slot, quiet) {
   if (!quiet) {
     if (m.type === 'pot') { dropGold(m.x, m.y, R.potGold(sim.depth)); if (hrnd() < R.potHeart) addDrop('heart', m.x, m.y, R.heart); }
     else if (m.boss) {
-      const pile = R.bossPile * R.income(sim.wave);
+      const pile = R.bossPile * R.income(sim.wave) * (m.great ? R.greatPile : 1);
       for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283; addDrop('gem', m.x + Math.cos(a) * 16, m.y + Math.sin(a) * 16, Math.ceil(pile / 8)); }
       addDrop('heart', m.x, m.y, R.heart);
       for (const q of sim.monsters.slice()) if (q.type !== 'pot') kill(q, -1, true);
@@ -832,7 +873,7 @@ function spawnTick() {
       const nx = sp.x + (hrnd() - 0.5) * 36, ny = sp.y + (hrnd() - 0.5) * 36;
       if (W.free(sim.map, nx, ny, Math.min(d.r, 7) + 1, d.fly ? 2 : 1)) { x = nx; y = ny; break; }
     }
-    const m = addMonster(type, x, y, { elite: e[1], champ: e[2] | 0 });
+    const m = addMonster(type, x, y, { elite: e[1], champ: e[2] | 0, great: !!d.boss && sim.wave % R.greatEvery === 0 });
     if (m.boss) { m.spawnDur = 1.2; }
   }
   H.nextGroup = sim.T + R.groupEvery;
@@ -892,6 +933,7 @@ function hostStep(dt) {
     m.px = m.x; m.py = m.y;
     if (m.flashT > 0) m.flashT -= dt;
     Mobs.update(hx, m, dt);
+    if (m.shield) greatTick(m);
   }
   /* تباعد بسيط عشان ما يتكدسون فوق بعض */
   const a = sim.monsters;
@@ -1223,7 +1265,14 @@ function onSnap(s) {
     b.push({ t: s.t, x: row[1], y: row[2], st: row[4] & 3, face: row[4] & 4 ? -1 : 1 });
     if (b.length > 8) b.shift();
     m.hpNet = row[3]; m.goneAt = 0; m.slowT = row[4] & 8 ? 1 : 0;
-    if (row.length >= 8) { m.maxHp = row[6]; if (m.flags !== row[7]) { m.flags = row[7] | 0; setupMon(m); } }
+    if (row.length >= 8) {
+      m.maxHp = row[6];
+      if (m.flags !== row[7]) {
+        const was = m.flags; m.flags = row[7] | 0; setupMon(m);
+        /* الزعيم الأعظم قام بحياته الثانية: صحته رجعت فوق، فناخذ رقم الهوست على طول وما نتوقع ضربات لين تخلص لحظة قيامه */
+        if ((m.flags & 8192) && !(was & 8192)) { m.hp = row[3]; m.hitT = -9; m.pred = 0; m.holdL = sim.lt + R.greatHold; }
+      }
+    }
   }
   for (const m of G.mons.values()) if (!got.has(m.id) && !m.goneAt && (s.f || m.type !== 'pot')) m.goneAt = s.t;
   if (s.f) {
@@ -1250,7 +1299,7 @@ function worldEvent(ev) {
     }
     case 24: if (!G.drops.has(ev[1])) G.drops.set(ev[1], { id: ev[1], kind: DK[ev[2]] || 'coin', x: ev[3], y: ev[4], v: ev[5], t0: ev[6], gone: false }); break;
     case 25: G.drops.delete(ev[1]); break;
-    case 26: sim.fx.push({ type: 'bossphase', id: MID[ev[1]], x: sim.boss ? sim.boss.x : 0, y: sim.boss ? sim.boss.y : 0 }); break;
+    case 26: sim.fx.push({ type: 'bossphase', id: MID[ev[1]], x: sim.boss ? sim.boss.x : 0, y: sim.boss ? sim.boss.y : 0, k: ev[2] | 0 }); break;
   }
 }
 function guestStep(dt) {
@@ -1521,7 +1570,7 @@ sim.resume = o => {
   return true;
 };
 sim.upgrades = () => Object.assign({}, my.ups);
-sim._dbg = { H, G, my: () => my, hostile, hz, give: g => { sim.me.gold += g; }, kill, addMonster, strike, recalc, buildWave, setMap };
+sim._dbg = { H, G, my: () => my, hostile, hz, give: g => { sim.me.gold += g; }, kill, addMonster, strike, recalc, buildWave, setMap, hostHit };
 
 sim.me = sim.players[sim.mySlot] = mkHero(sim.mySlot, o.name || '', o.hero || 'knight', true);
 recalc();
